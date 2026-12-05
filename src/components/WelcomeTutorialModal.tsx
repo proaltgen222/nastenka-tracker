@@ -1,12 +1,10 @@
 import {
-  Activity,
-  BarChart3,
   ChevronLeft,
   ChevronRight,
+  Compass,
   Heart,
-  Home,
-  ScanBarcode,
   Sparkles,
+  Sun,
   X,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -20,13 +18,15 @@ import type { PersonalizationSettings } from '../types/tracker';
 
 interface WelcomeTutorialModalProps {
   isOpen: boolean;
-  onFinish: () => void;
+  onStartTour: () => void;
+  onSkipAll: () => void;
   personalization: PersonalizationSettings;
 }
 
 export function WelcomeTutorialModal({
   isOpen,
-  onFinish,
+  onStartTour,
+  onSkipAll,
   personalization,
 }: WelcomeTutorialModalProps) {
   const [step, setStep] = useState(0);
@@ -47,46 +47,28 @@ export function WelcomeTutorialModal({
       icon: Heart,
       color: 'var(--accent-peach)',
       softBg: 'var(--accent-peach-soft)',
-      badge: 'добро пожаловать',
+      badge: '1 / 3 · привет',
       title: `привет, ${herName}! 🩷`,
-      body: 'я собрал это уютное место специально для тебя. здесь нет строгих красных предупреждений и стыда за еду — только спокойная забота о себе, сне и самочувствии.',
+      body: 'я сделал это уютное место для тебя. здесь нет строгих красных предупреждений и стыда за еду — только спокойная забота о себе и о том, как ты себя чувствуешь.',
       tip: `с любовью, ${signature}`,
     },
     {
-      icon: Home,
-      color: 'var(--accent-lavender)',
-      softBg: 'var(--accent-lavender-soft)',
-      badge: 'вкладка «сегодня»',
-      title: 'главный экран без тревоги',
-      body: 'на главной крупно показывается только средний вес за 7 дней — чтобы утренние скачки от водички не портили настроение. тут же за пару тапов отмечаются шаги, сон, энергия и «день цикла».',
-      tip: 'если хочется видеть и сегодняшнюю цифру веса — это можно включить в Настройках.',
-    },
-    {
-      icon: ScanBarcode,
+      icon: Sparkles,
       color: 'var(--accent-mint)',
       softBg: 'var(--accent-mint-soft)',
-      badge: 'вкладка «еда»',
-      title: 'домашняя еда, сканер и FatSecret',
-      body: 'добавляй блюда вручную или сохраняй свои шаблоны. для домашней еды есть быстрые кнопки «+ масло» и «сладкий чай», а для магазинных продуктов — поиск и сканер штрихкодов камерой. можно также перенести итог или CSV из FatSecret.',
-      tip: 'в особые дни включай «Вкусный день» — цель калорий мягко скроется.',
+      badge: '2 / 3 · всё просто',
+      title: 'вес, еда, шаги и велик',
+      body: 'на главной — только среднее веса за 7 дней (без тревоги от утренней воды) и 4 простые плитки. во вкладке «Еда» можно записывать самой, сканировать штрихкод или переносить из FatSecret.',
+      tip: 'в особые дни просто включай «Вкусный день» — и никаких лимитов.',
     },
     {
-      icon: Activity,
+      icon: Sun,
       color: 'var(--accent-lavender)',
       softBg: 'var(--accent-lavender-soft)',
-      badge: '«активность» и «тело»',
-      title: 'велотренажёр и плавные графики',
-      body: 'во вкладке «Активность» есть встроенный таймер на 30/40 минут (он считает точно, даже если заблокировать экран iPhone). а в «Тело» строятся графики среднего веса, калорий, сна и замеров.',
-      tip: 'чтобы сразу посмотреть, как выглядят графики — можно загрузить демо-данные в Настройках.',
-    },
-    {
-      icon: BarChart3,
-      color: 'var(--accent-peach)',
-      softBg: 'var(--accent-peach-soft)',
-      badge: 'маленький секрет и iPhone',
-      title: 'записки и иконка на экран',
-      body: 'вверху всегда есть кнопка «записка» — нажимай на неё, если станет грустно или тревожно. а каждое утро после 6:00 мск при входе тебя будет ждать маленькое доброе пожелание от меня.',
-      tip: 'совет для iPhone: нажми в Safari «Поделиться» → «На экран «Домой»», чтобы сайт открывался как приложение.',
+      badge: '3 / 3 · каждое утро',
+      title: 'записки и утренний приветик',
+      body: 'каждый день после 6:00 мск здесь будет ждать милое утреннее пожелание. а если вдруг станет грустно — вверху всегда есть кнопка «записка» с тёплыми словами от меня.',
+      tip: 'для iPhone: в Safari нажми «Поделиться» → «На экран «Домой»».',
     },
   ];
 
@@ -97,7 +79,7 @@ export function WelcomeTutorialModal({
   return (
     <div
       className="animate-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/65 p-4 backdrop-blur-sm sm:items-center"
-      onClick={onFinish}
+      onClick={onSkipAll}
     >
       <div
         className="animate-modal-pop app-card relative w-full max-w-md rounded-3xl p-6 space-y-5"
@@ -111,13 +93,13 @@ export function WelcomeTutorialModal({
               color: current.color,
             }}
           >
-            {current.badge} · {step + 1} / {slides.length}
+            {current.badge}
           </span>
 
           <button
             type="button"
-            onClick={onFinish}
-            aria-label="Закрыть знакомство"
+            onClick={onSkipAll}
+            aria-label="Пропустить"
             className="flex items-center gap-1 rounded-full px-2 py-1 text-xs transition hover:bg-white/10"
             style={{ color: 'var(--text-muted)' }}
           >
@@ -172,46 +154,67 @@ export function WelcomeTutorialModal({
         </div>
 
         {/* Navigation buttons */}
-        <div className="flex items-center gap-2.5">
-          {step > 0 && (
+        {isLast ? (
+          <div className="space-y-2">
             <button
               type="button"
-              onClick={() => setStep((s) => Math.max(0, s - 1))}
-              className="app-elevated flex items-center justify-center gap-1 rounded-2xl px-4 py-3 text-xs font-semibold transition active:scale-95"
-              style={{ color: 'var(--text-secondary)' }}
+              onClick={onStartTour}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-semibold transition active:scale-95"
+              style={{
+                backgroundColor: 'var(--accent-peach)',
+                color: '#15131b',
+              }}
             >
-              <ChevronLeft className="h-4 w-4" />
-              Назад
+              <Compass className="h-4 w-4" />
+              Показать по шагам →
             </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => {
-              if (isLast) {
-                onFinish();
-              } else {
-                setStep((s) => Math.min(slides.length - 1, s + 1));
-              }
-            }}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-2xl py-3 text-sm font-semibold transition active:scale-95"
-            style={{
-              backgroundColor: current.color,
-              color: '#15131b',
-            }}
-          >
-            {isLast ? (
-              <>
-                Понятно, погнали 🩷
-              </>
-            ) : (
-              <>
-                Дальше
-                <ChevronRight className="h-4 w-4" />
-              </>
+            <div className="flex items-center justify-between px-1">
+              <button
+                type="button"
+                onClick={() => setStep((s) => Math.max(0, s - 1))}
+                className="flex items-center gap-1 text-xs"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <ChevronLeft className="h-3.5 w-3.5" /> Назад
+              </button>
+              <button
+                type="button"
+                onClick={onSkipAll}
+                className="text-xs font-medium"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                Пропустить гид
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2.5">
+            {step > 0 && (
+              <button
+                type="button"
+                onClick={() => setStep((s) => Math.max(0, s - 1))}
+                className="app-elevated flex items-center justify-center gap-1 rounded-2xl px-4 py-3 text-xs font-semibold transition active:scale-95"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <ChevronLeft className="h-4 w-4" />
+                Назад
+              </button>
             )}
-          </button>
-        </div>
+
+            <button
+              type="button"
+              onClick={() => setStep((s) => Math.min(slides.length - 1, s + 1))}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-2xl py-3 text-sm font-semibold transition active:scale-95"
+              style={{
+                backgroundColor: current.color,
+                color: '#15131b',
+              }}
+            >
+              Дальше
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

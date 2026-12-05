@@ -14,6 +14,7 @@ import { DailyMorningModal } from './components/DailyMorningModal';
 import { DashboardTab } from './components/DashboardTab';
 import { DateNavigator } from './components/DateNavigator';
 import { FoodTab } from './components/FoodTab';
+import { GuidedTourOverlay } from './components/GuidedTourOverlay';
 import { LoveNoteModal } from './components/LoveNoteModal';
 import { SettingsTab } from './components/SettingsTab';
 import { WelcomeTutorialModal } from './components/WelcomeTutorialModal';
@@ -22,6 +23,7 @@ import {
   createEmptyTrackerData,
 } from './data/demoData';
 import { getMskDateAndHour } from './data/personalMessages';
+import { TOUR_STEPS } from './data/tourSteps';
 import type {
   BiaEntry,
   BikeWorkout,
@@ -46,12 +48,15 @@ const TABS: { id: TabId; label: string; icon: typeof Home }[] = [
 
 const TUTORIAL_KEY = 'carely_tutorial_seen_v1';
 const MORNING_KEY = 'carely_last_morning_msk_v1';
+const TOUR_KEY = 'carely_tour_seen_v1';
 
 export function App() {
   const [data, setData] = useState<TrackerData>(() => loadTrackerData());
   const [activeTab, setActiveTab] = useState<TabId>('today');
+  const [activitySubTab, setActivitySubTab] = useState<'steps' | 'bike'>('steps');
   const [selectedDate, setSelectedDate] = useState<string>(() => getLocalDateStr());
   const [loveModalOpen, setLoveModalOpen] = useState(false);
+  const [tourStep, setTourStep] = useState<number | null>(null);
 
   const [mskInfo, setMskInfo] = useState(() => getMskDateAndHour());
   const [tutorialOpen, setTutorialOpen] = useState(() => {
@@ -94,8 +99,7 @@ export function App() {
     return () => document.removeEventListener('visibilitychange', checkMorningOnReturn);
   }, []);
 
-  const handleFinishTutorial = () => {
-    setTutorialOpen(false);
+  const markTutorialSeen = () => {
     try {
       const isFirstTime = localStorage.getItem(TUTORIAL_KEY) !== '1';
       localStorage.setItem(TUTORIAL_KEY, '1');
@@ -108,6 +112,47 @@ export function App() {
     } catch {
       // ignore storage errors
     }
+  };
+
+  const startGuidedTour = () => {
+    setTutorialOpen(false);
+    markTutorialSeen();
+    setTourStep(0);
+    setActiveTab(TOUR_STEPS[0].tab);
+  };
+
+  const handleSkipTutorialAndTour = () => {
+    setTutorialOpen(false);
+    markTutorialSeen();
+    try {
+      localStorage.setItem(TOUR_KEY, '1');
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleChangeTourStep = (nextIdx: number) => {
+    setTourStep(nextIdx);
+    const target = TOUR_STEPS[nextIdx];
+    if (target) {
+      setActiveTab(target.tab);
+    }
+  };
+
+  const handleCloseTour = () => {
+    setTourStep(null);
+    try {
+      localStorage.setItem(TOUR_KEY, '1');
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleNavigateTab = (tab: TabId, nextActivitySubTab?: 'steps' | 'bike') => {
+    if (nextActivitySubTab) {
+      setActivitySubTab(nextActivitySubTab);
+    }
+    setActiveTab(tab);
   };
 
   const handleCloseMorning = () => {
@@ -303,7 +348,7 @@ export function App() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div data-tour="tour-header-actions" className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => {
@@ -355,8 +400,9 @@ export function App() {
               data={data}
               selectedDate={selectedDate}
               onUpdateDailyLog={updateDailyLog}
-              onNavigateTab={setActiveTab}
+              onNavigateTab={handleNavigateTab}
               onOpenLoveNote={() => setLoveModalOpen(true)}
+              forceExpandCheckin={tourStep === 1}
             />
           </div>
         )}
@@ -378,10 +424,12 @@ export function App() {
         )}
 
         {activeTab === 'activity' && (
-          <div key={`tab-activity-${selectedDate}`} className="animate-tab-enter">
+          <div key={`tab-activity-${selectedDate}-${activitySubTab}`} className="animate-tab-enter">
             <ActivityTab
+              key={activitySubTab}
               data={data}
               selectedDate={selectedDate}
+              initialSubTab={activitySubTab}
               onUpdateDailyLog={updateDailyLog}
               onAddBikeWorkout={addBikeWorkout}
               onDeleteBikeWorkout={deleteBikeWorkout}
@@ -419,6 +467,7 @@ export function App() {
                 setMskInfo(getMskDateAndHour());
                 setMorningOpen(true);
               }}
+              onStartTour={startGuidedTour}
             />
           </div>
         )}
@@ -472,8 +521,15 @@ export function App() {
       <WelcomeTutorialModal
         key={tutorialOpen ? 'tut-open' : 'tut-closed'}
         isOpen={tutorialOpen}
-        onFinish={handleFinishTutorial}
+        onStartTour={startGuidedTour}
+        onSkipAll={handleSkipTutorialAndTour}
         personalization={data.settings.personalization}
+      />
+
+      <GuidedTourOverlay
+        stepIndex={tourStep}
+        onChangeStep={handleChangeTourStep}
+        onClose={handleCloseTour}
       />
 
       <DailyMorningModal

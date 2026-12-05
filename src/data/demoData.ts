@@ -52,7 +52,7 @@ export const DEFAULT_TEMPLATES: FoodTemplate[] = [
 
 export function createEmptyTrackerData(): TrackerData {
   return {
-    version: 1,
+    version: 2,
     settings: {
       ...DEFAULT_SETTINGS,
       personalization: {
@@ -195,7 +195,7 @@ export function createDemoTrackerData(currentSettings?: TrackerSettings): Tracke
   ];
 
   return {
-    version: 1,
+    version: 2,
     settings: currentSettings ?? {
       ...DEFAULT_SETTINGS,
       personalization: {

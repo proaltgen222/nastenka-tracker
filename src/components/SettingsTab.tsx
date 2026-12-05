@@ -1,7 +1,11 @@
 import {
+  ChevronDown,
+  ChevronUp,
+  Compass,
   Download,
   FileSpreadsheet,
   Heart,
+  HelpCircle,
   Moon,
   Plus,
   RotateCcw,
@@ -27,6 +31,7 @@ interface SettingsTabProps {
   onClearAll: () => void;
   onOpenTutorial: () => void;
   onOpenMorningGreeting: () => void;
+  onStartTour: () => void;
 }
 
 export function SettingsTab({
@@ -38,6 +43,7 @@ export function SettingsTab({
   onClearAll,
   onOpenTutorial,
   onOpenMorningGreeting,
+  onStartTour,
 }: SettingsTabProps) {
   const { settings } = data;
   const { personalization } = settings;
@@ -47,6 +53,11 @@ export function SettingsTab({
   const [newNote, setNewNote] = useState('');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+
+  // 3 clean collapsed-by-default accordions
+  const [openPersonal, setOpenPersonal] = useState(false);
+  const [openBackup, setOpenBackup] = useState(false);
+  const [openHelp, setOpenHelp] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const csvInputRef = useRef<HTMLInputElement | null>(null);
@@ -156,10 +167,10 @@ export function SettingsTab({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3.5">
       {statusMessage && (
         <div
-          className="app-card rounded-2xl px-4 py-3 text-xs font-medium"
+          className="animate-tab-enter app-card rounded-2xl px-4 py-2.5 text-xs font-medium"
           style={{
             backgroundColor: 'var(--accent-mint-soft)',
             color: 'var(--accent-mint)',
@@ -169,7 +180,7 @@ export function SettingsTab({
         </div>
       )}
 
-      {/* Theme */}
+      {/* Always visible: Theme & Goals */}
       <div className="app-card rounded-3xl p-4 space-y-3">
         <h2 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
           Оформление
@@ -214,16 +225,15 @@ export function SettingsTab({
         </div>
       </div>
 
-      {/* Goals */}
-      <div className="app-card rounded-3xl p-4 space-y-4">
+      <div className="app-card rounded-3xl p-4 space-y-3.5">
         <h2 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-          Ориентиры и комфорт
+          Ориентиры
         </h2>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div>
             <label className="mb-1 block text-xs" style={{ color: 'var(--text-secondary)' }}>
-              Калории (ккал/день)
+              Калории / день
             </label>
             <input
               type="text"
@@ -239,7 +249,7 @@ export function SettingsTab({
 
           <div>
             <label className="mb-1 block text-xs" style={{ color: 'var(--text-secondary)' }}>
-              Шаги в день
+              Шаги / день
             </label>
             <div className="flex gap-1.5">
               <input
@@ -277,7 +287,7 @@ export function SettingsTab({
 
           <div>
             <label className="mb-1 block text-xs" style={{ color: 'var(--text-secondary)' }}>
-              Велотренажёр / нед
+              Велик / неделя
             </label>
             <input
               type="text"
@@ -294,14 +304,13 @@ export function SettingsTab({
           </div>
         </div>
 
-        {/* Show today's weight toggle */}
-        <div className="app-elevated flex items-center justify-between gap-3 rounded-2xl p-3.5">
+        <div className="app-elevated flex items-center justify-between gap-3 rounded-2xl p-3">
           <div>
-            <div className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-              Показывать сегодняшнее взвешивание на главной
+            <div className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
+              Показывать сегодняшний вес на главной
             </div>
-            <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              По умолчанию видна только средняя цифра за 7 дней
+            <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              По умолчанию видна только средняя за 7 дней
             </div>
           </div>
           <button
@@ -332,294 +341,359 @@ export function SettingsTab({
         </div>
       </div>
 
-      {/* Personalization & Love Notes */}
-      <div className="app-card rounded-3xl p-4 space-y-3">
-        <div className="flex items-center gap-2">
-          <Heart className="h-4 w-4 fill-current" style={{ color: 'var(--accent-peach)' }} />
-          <h2 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-            Наши имена и тёплые записки
-          </h2>
-        </div>
-
-        <div className="space-y-2.5">
-          <div>
-            <label className="mb-1 block text-xs" style={{ color: 'var(--text-secondary)' }}>
-              Как к ней обращаться (через запятую, с маленькой буквы)
-            </label>
-            <input
-              type="text"
-              value={herNamesText}
-              onChange={(e) => setHerNamesText(e.target.value)}
-              className="app-input w-full rounded-xl px-3 py-2"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs" style={{ color: 'var(--text-secondary)' }}>
-              Твои подписи (через запятую, с маленькой буквы)
-            </label>
-            <input
-              type="text"
-              value={hisNamesText}
-              onChange={(e) => setHisNamesText(e.target.value)}
-              className="app-input w-full rounded-xl px-3 py-2"
-            />
-          </div>
-
-          <button
-            type="button"
-            onClick={handleSavePersonalizationNames}
-            className="rounded-xl px-4 py-2 text-xs font-semibold transition active:scale-95"
-            style={{
-              backgroundColor: 'var(--accent-peach-soft)',
-              color: 'var(--accent-peach)',
-            }}
-          >
-            Сохранить имена
-          </button>
-        </div>
-
-        <form onSubmit={handleAddNote} className="flex gap-2 pt-2">
-          <input
-            type="text"
-            placeholder="Добавить новую тёплую записку..."
-            value={newNote}
-            onChange={(e) => setNewNote(e.target.value)}
-            className="app-input flex-1 rounded-xl px-3 py-2"
-          />
-          <button
-            type="submit"
-            className="flex items-center gap-1 rounded-xl px-3.5 py-2 text-xs font-semibold transition active:scale-95"
-            style={{
-              backgroundColor: 'var(--accent-lavender-soft)',
-              color: 'var(--accent-lavender)',
-            }}
-          >
-            <Plus className="h-4 w-4" />
-          </button>
-        </form>
-
-        <div className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
-          {personalization.customNotes.map((noteText, idx) => (
-            <div
-              key={idx}
-              className="app-elevated flex items-start justify-between gap-2 rounded-2xl px-3 py-2 text-xs"
+      {/* Accordion 1: Personalization & Love Notes */}
+      <div className="app-card rounded-3xl p-4">
+        <button
+          type="button"
+          onClick={() => setOpenPersonal((v) => !v)}
+          className="flex w-full items-center justify-between gap-2 text-left"
+        >
+          <div className="flex items-center gap-2.5">
+            <Heart className="h-4 w-4 fill-current" style={{ color: 'var(--accent-peach)' }} />
+            <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+              Наши имена и записки
+            </span>
+            <span
+              className="rounded-full px-2 py-0.5 text-[10px] font-medium"
+              style={{
+                backgroundColor: 'var(--accent-peach-soft)',
+                color: 'var(--accent-peach)',
+              }}
             >
-              <span className="leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                {noteText}
-              </span>
-              {personalization.customNotes.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => handleDeleteNote(idx)}
-                  aria-label="Удалить записку"
-                  className="shrink-0 p-1"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
+              {personalization.customNotes.length}
+            </span>
+          </div>
+          {openPersonal ? (
+            <ChevronUp className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />
+          ) : (
+            <ChevronDown className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />
+          )}
+        </button>
 
-      {/* iPhone / Safari Guide */}
-      <div className="app-card rounded-3xl p-4 space-y-2">
-        <div className="flex items-center gap-2">
-          <Smartphone className="h-4 w-4" style={{ color: 'var(--accent-lavender)' }} />
-          <h2 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-            Для iPhone и Safari
-          </h2>
-        </div>
-        <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-          Чтобы приложение открывалось на весь экран с иконкой{' '}
-          <strong style={{ color: 'var(--text-primary)' }}>для настеньки</strong>: открой сайт в Safari, нажми кнопку{' '}
-          <strong style={{ color: 'var(--text-primary)' }}>«Поделиться»</strong> внизу и выбери{' '}
-          <strong style={{ color: 'var(--text-primary)' }}>«На экран «Домой»»</strong>.
-        </p>
-        <div className="flex items-start gap-2 pt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
-          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" style={{ color: 'var(--accent-mint)' }} />
-          <span>
-            Все записи хранятся локально в браузере телефона. Раз в пару недель сохраняй JSON-бэкап ниже, чтобы не потерять историю при очистке кэша.
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 gap-2 pt-2 sm:grid-cols-2">
-          <button
-            type="button"
-            onClick={onOpenTutorial}
-            className="app-elevated rounded-2xl py-2.5 text-xs font-medium transition active:scale-95"
-            style={{ color: 'var(--accent-mint)' }}
+        {openPersonal && (
+          <div
+            className="animate-tab-enter mt-3.5 space-y-3 border-t pt-3.5"
+            style={{ borderColor: 'var(--border-subtle)' }}
           >
-            Показать туториал знакомства
-          </button>
-          <button
-            type="button"
-            onClick={onOpenMorningGreeting}
-            className="app-elevated rounded-2xl py-2.5 text-xs font-medium transition active:scale-95"
-            style={{ color: 'var(--accent-peach)' }}
-          >
-            Открыть утреннее приветствие
-          </button>
-        </div>
-      </div>
-
-      {/* Backup, Demo & Reset */}
-      <div className="app-card rounded-3xl p-4 space-y-3">
-        <h2 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-          Резервная копия и данные
-        </h2>
-
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          <button
-            type="button"
-            onClick={handleExportJson}
-            className="flex items-center justify-center gap-2 rounded-2xl py-2.5 text-xs font-semibold transition active:scale-95"
-            style={{
-              backgroundColor: 'var(--accent-mint-soft)',
-              color: 'var(--accent-mint)',
-            }}
-          >
-            <Download className="h-4 w-4" />
-            Скачать резервную копию (JSON)
-          </button>
-
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="flex items-center justify-center gap-2 rounded-2xl py-2.5 text-xs font-semibold transition active:scale-95"
-            style={{
-              backgroundColor: 'var(--accent-lavender-soft)',
-              color: 'var(--accent-lavender)',
-            }}
-          >
-            <Upload className="h-4 w-4" />
-            Загрузить из файла (JSON)
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json,application/json"
-            onChange={handleImportFile}
-            className="hidden"
-          />
-        </div>
-
-        {/* FatSecret CSV Import */}
-        <div className="app-elevated rounded-2xl p-3.5 space-y-2">
-          <div className="flex items-center justify-between gap-2">
             <div>
-              <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
-                Импорт из FatSecret (CSV)
-              </div>
-              <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                В FatSecret: Дневник → Экспорт → формат CSV
-              </div>
+              <label className="mb-1 block text-xs" style={{ color: 'var(--text-secondary)' }}>
+                Как к ней обращаться (с маленькой буквы)
+              </label>
+              <input
+                type="text"
+                value={herNamesText}
+                onChange={(e) => setHerNamesText(e.target.value)}
+                className="app-input w-full rounded-xl px-3 py-2"
+              />
             </div>
+
+            <div>
+              <label className="mb-1 block text-xs" style={{ color: 'var(--text-secondary)' }}>
+                Твои подписи (с маленькой буквы)
+              </label>
+              <input
+                type="text"
+                value={hisNamesText}
+                onChange={(e) => setHisNamesText(e.target.value)}
+                className="app-input w-full rounded-xl px-3 py-2"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={handleSavePersonalizationNames}
+              className="rounded-xl px-4 py-2 text-xs font-semibold transition active:scale-95"
+              style={{
+                backgroundColor: 'var(--accent-peach-soft)',
+                color: 'var(--accent-peach)',
+              }}
+            >
+              Сохранить имена
+            </button>
+
+            <form onSubmit={handleAddNote} className="flex gap-2 pt-1">
+              <input
+                type="text"
+                placeholder="Добавить тёплую записку..."
+                value={newNote}
+                onChange={(e) => setNewNote(e.target.value)}
+                className="app-input flex-1 rounded-xl px-3 py-2"
+              />
+              <button
+                type="submit"
+                className="flex items-center gap-1 rounded-xl px-3.5 py-2 text-xs font-semibold transition active:scale-95"
+                style={{
+                  backgroundColor: 'var(--accent-lavender-soft)',
+                  color: 'var(--accent-lavender)',
+                }}
+              >
+                <Plus className="h-4 w-4" />
+              </button>
+            </form>
+
+            <div className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
+              {personalization.customNotes.map((noteText, idx) => (
+                <div
+                  key={idx}
+                  className="app-elevated flex items-start justify-between gap-2 rounded-2xl px-3 py-2 text-xs"
+                >
+                  <span className="leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                    {noteText}
+                  </span>
+                  {personalization.customNotes.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteNote(idx)}
+                      aria-label="Удалить записку"
+                      className="shrink-0 p-1"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Accordion 2: Backup, FatSecret CSV & Demo */}
+      <div className="app-card rounded-3xl p-4">
+        <button
+          type="button"
+          onClick={() => setOpenBackup((v) => !v)}
+          className="flex w-full items-center justify-between gap-2 text-left"
+        >
+          <div className="flex items-center gap-2.5">
+            <FileSpreadsheet className="h-4 w-4" style={{ color: 'var(--accent-mint)' }} />
+            <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+              Бэкап, FatSecret CSV и демо
+            </span>
+          </div>
+          {openBackup ? (
+            <ChevronUp className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />
+          ) : (
+            <ChevronDown className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />
+          )}
+        </button>
+
+        {openBackup && (
+          <div
+            className="animate-tab-enter mt-3.5 space-y-3 border-t pt-3.5"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={handleExportJson}
+                className="flex items-center justify-center gap-2 rounded-2xl py-2.5 text-xs font-semibold transition active:scale-95"
+                style={{
+                  backgroundColor: 'var(--accent-mint-soft)',
+                  color: 'var(--accent-mint)',
+                }}
+              >
+                <Download className="h-4 w-4" />
+                Скачать копию (JSON)
+              </button>
+
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="flex items-center justify-center gap-2 rounded-2xl py-2.5 text-xs font-semibold transition active:scale-95"
+                style={{
+                  backgroundColor: 'var(--accent-lavender-soft)',
+                  color: 'var(--accent-lavender)',
+                }}
+              >
+                <Upload className="h-4 w-4" />
+                Загрузить (JSON)
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                onChange={handleImportFile}
+                className="hidden"
+              />
+            </div>
+
             <button
               type="button"
               onClick={() => csvInputRef.current?.click()}
-              className="flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition active:scale-95"
+              className="flex w-full items-center justify-center gap-2 rounded-2xl py-2.5 text-xs font-semibold transition active:scale-95"
               style={{
                 backgroundColor: 'var(--accent-peach-soft)',
                 color: 'var(--accent-peach)',
               }}
             >
               <FileSpreadsheet className="h-4 w-4" />
-              Загрузить CSV
+              Импорт CSV из FatSecret
             </button>
+            <input
+              ref={csvInputRef}
+              type="file"
+              accept=".csv,text/csv"
+              onChange={handleImportFatSecretCsv}
+              className="hidden"
+            />
+
+            {data.isDemo ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onClearAll();
+                  showToast('Демо-данные очищены');
+                }}
+                className="flex w-full items-center justify-center gap-1.5 rounded-2xl py-2.5 text-xs font-medium transition active:scale-95"
+                style={{
+                  backgroundColor: 'var(--accent-peach-soft)',
+                  color: 'var(--accent-peach)',
+                }}
+              >
+                <Sparkles className="h-4 w-4" />
+                Очистить демо-данные
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  onLoadDemo();
+                  showToast('Демо-данные загружены');
+                }}
+                className="app-elevated flex w-full items-center justify-center gap-1.5 rounded-2xl py-2.5 text-xs font-medium transition active:scale-95"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <Sparkles className="h-4 w-4" />
+                Загрузить демо-данные (2–3 недели)
+              </button>
+            )}
+
+            {!confirmReset ? (
+              <button
+                type="button"
+                onClick={() => setConfirmReset(true)}
+                className="flex w-full items-center justify-center gap-1.5 rounded-2xl py-2.5 text-xs font-medium transition"
+                style={{
+                  backgroundColor: 'var(--bg-elevated)',
+                  color: 'var(--accent-peach)',
+                }}
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Сбросить все данные
+              </button>
+            ) : (
+              <div className="app-elevated flex items-center justify-between gap-2 rounded-2xl p-3">
+                <span className="text-xs" style={{ color: 'var(--text-primary)' }}>
+                  Точно очистить весь дневник?
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmReset(false)}
+                    className="rounded-xl px-3 py-1.5 text-xs"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    Отмена
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClearAll();
+                      setConfirmReset(false);
+                      showToast('Все записи очищены');
+                    }}
+                    className="rounded-xl px-3 py-1.5 text-xs font-semibold"
+                    style={{
+                      backgroundColor: 'var(--accent-peach)',
+                      color: '#15131b',
+                    }}
+                  >
+                    Да, очистить
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
-          <input
-            ref={csvInputRef}
-            type="file"
-            accept=".csv,text/csv"
-            onChange={handleImportFatSecretCsv}
-            className="hidden"
-          />
-        </div>
+        )}
+      </div>
 
-        <div className="flex flex-wrap gap-2 pt-1">
-          {data.isDemo ? (
-            <button
-              type="button"
-              onClick={() => {
-                onClearAll();
-                showToast('Демо-данные очищены — можно начинать свой дневник');
-              }}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-2xl py-2.5 text-xs font-medium transition active:scale-95"
-              style={{
-                backgroundColor: 'var(--accent-peach-soft)',
-                color: 'var(--accent-peach)',
-              }}
-            >
-              <Sparkles className="h-4 w-4" />
-              Очистить демо-данные
-            </button>
+      {/* Accordion 3: Help, iPhone & Guided Tour */}
+      <div className="app-card rounded-3xl p-4">
+        <button
+          type="button"
+          onClick={() => setOpenHelp((v) => !v)}
+          className="flex w-full items-center justify-between gap-2 text-left"
+        >
+          <div className="flex items-center gap-2.5">
+            <HelpCircle className="h-4 w-4" style={{ color: 'var(--accent-lavender)' }} />
+            <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+              Помощь, iPhone и обучение
+            </span>
+          </div>
+          {openHelp ? (
+            <ChevronUp className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />
           ) : (
-            <button
-              type="button"
-              onClick={() => {
-                onLoadDemo();
-                showToast('Демо-данные загружены для знакомства');
-              }}
-              className="app-elevated flex flex-1 items-center justify-center gap-1.5 rounded-2xl py-2.5 text-xs font-medium transition active:scale-95"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              <Sparkles className="h-4 w-4" />
-              Загрузить демо-данные (2–3 недели)
-            </button>
+            <ChevronDown className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />
           )}
-        </div>
+        </button>
 
-        {/* Reset with confirmation */}
-        <div className="pt-2">
-          {!confirmReset ? (
-            <button
-              type="button"
-              onClick={() => setConfirmReset(true)}
-              className="flex w-full items-center justify-center gap-1.5 rounded-2xl py-2.5 text-xs font-medium transition"
-              style={{
-                backgroundColor: 'var(--bg-elevated)',
-                color: 'var(--accent-peach)',
-              }}
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Сбросить все данные
-            </button>
-          ) : (
-            <div className="app-elevated flex items-center justify-between gap-2 rounded-2xl p-3">
-              <span className="text-xs" style={{ color: 'var(--text-primary)' }}>
-                Точно очистить весь дневник?
+        {openHelp && (
+          <div
+            className="animate-tab-enter mt-3.5 space-y-3 border-t pt-3.5"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            <div className="flex items-start gap-2 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              <Smartphone className="mt-0.5 h-4 w-4 shrink-0" style={{ color: 'var(--accent-lavender)' }} />
+              <span>
+                Чтобы добавить на экран «Домой» на iPhone: открой сайт в Safari, нажми{' '}
+                <strong style={{ color: 'var(--text-primary)' }}>«Поделиться»</strong> и выбери{' '}
+                <strong style={{ color: 'var(--text-primary)' }}>«На экран «Домой»»</strong>.
               </span>
-              <div className="flex gap-2">
+            </div>
+
+            <div className="flex items-start gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" style={{ color: 'var(--accent-mint)' }} />
+              <span>
+                Данные хранятся локально в Safari. Раз в пару недель делай JSON-бэкап выше.
+              </span>
+            </div>
+
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                onClick={onStartTour}
+                className="flex w-full items-center justify-center gap-1.5 rounded-2xl py-2.5 text-xs font-semibold transition active:scale-95"
+                style={{
+                  backgroundColor: 'var(--accent-mint)',
+                  color: '#15131b',
+                }}
+              >
+                <Compass className="h-4 w-4" />
+                Пройти гид по шагам
+              </button>
+
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => setConfirmReset(false)}
-                  className="rounded-xl px-3 py-1.5 text-xs"
-                  style={{ color: 'var(--text-secondary)' }}
+                  onClick={onOpenTutorial}
+                  className="app-elevated rounded-2xl py-2.5 text-xs font-medium transition active:scale-95"
+                  style={{ color: 'var(--accent-lavender)' }}
                 >
-                  Отмена
+                  Показать знакомство
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    onClearAll();
-                    setConfirmReset(false);
-                    showToast('Все записи очищены');
-                  }}
-                  className="rounded-xl px-3 py-1.5 text-xs font-semibold"
-                  style={{
-                    backgroundColor: 'var(--accent-peach)',
-                    color: '#15131b',
-                  }}
+                  onClick={onOpenMorningGreeting}
+                  className="app-elevated rounded-2xl py-2.5 text-xs font-medium transition active:scale-95"
+                  style={{ color: 'var(--accent-peach)' }}
                 >
-                  Да, очистить
+                  Утренний приветик
                 </button>
               </div>
             </div>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );

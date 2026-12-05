@@ -1,5 +1,5 @@
 import { createEmptyTrackerData, DEFAULT_SETTINGS, DEFAULT_TEMPLATES } from '../data/demoData';
-import { DEFAULT_PERSONALIZATION } from '../data/personalMessages';
+import { DEFAULT_LOVE_NOTES, DEFAULT_PERSONALIZATION } from '../data/personalMessages';
 import type { BikeTimerState, TrackerData } from '../types/tracker';
 
 const STORAGE_KEY = 'carely_nastenka_tracker_v1';
@@ -29,8 +29,25 @@ export function normalizeTrackerData(parsed: Partial<TrackerData>): TrackerData 
   const settings = parsed.settings ?? DEFAULT_SETTINGS;
   const personalization = settings.personalization ?? DEFAULT_PERSONALIZATION;
 
+  const existingNotes =
+    Array.isArray(personalization.customNotes) && personalization.customNotes.length > 0
+      ? personalization.customNotes.map((s) => String(s).trim()).filter(Boolean)
+      : [...DEFAULT_PERSONALIZATION.customNotes];
+
+  // Migrate v1 -> v2: append new default love notes without duplicating or losing custom ones
+  const mergedNotes = [...existingNotes];
+  if ((parsed.version ?? 1) < 2) {
+    const seen = new Set(existingNotes.map((n) => n.toLowerCase()));
+    for (const note of DEFAULT_LOVE_NOTES) {
+      if (!seen.has(note.toLowerCase())) {
+        mergedNotes.push(note);
+        seen.add(note.toLowerCase());
+      }
+    }
+  }
+
   return {
-    version: 1,
+    version: 2,
     settings: {
       calorieGoal: Number(settings.calorieGoal) > 0 ? Number(settings.calorieGoal) : DEFAULT_SETTINGS.calorieGoal,
       stepGoal: Number(settings.stepGoal) > 0 ? Number(settings.stepGoal) : DEFAULT_SETTINGS.stepGoal,
@@ -49,10 +66,7 @@ export function normalizeTrackerData(parsed: Partial<TrackerData>): TrackerData 
           Array.isArray(personalization.hisNames) && personalization.hisNames.length > 0
             ? personalization.hisNames.map((s) => String(s).trim().toLowerCase()).filter(Boolean)
             : [...DEFAULT_PERSONALIZATION.hisNames],
-        customNotes:
-          Array.isArray(personalization.customNotes) && personalization.customNotes.length > 0
-            ? personalization.customNotes.map((s) => String(s).trim()).filter(Boolean)
-            : [...DEFAULT_PERSONALIZATION.customNotes],
+        customNotes: mergedNotes,
       },
     },
     dailyLogs: parsed.dailyLogs && typeof parsed.dailyLogs === 'object' ? parsed.dailyLogs : base.dailyLogs,

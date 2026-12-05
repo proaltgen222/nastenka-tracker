@@ -216,13 +216,31 @@ button {
   transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
+@keyframes tour-ring-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px var(--accent-peach), 0 0 0 6px rgba(245, 185, 169, 0.24);
+  }
+  50% {
+    box-shadow: 0 0 0 2px var(--accent-peach), 0 0 0 11px rgba(245, 185, 169, 0.12);
+  }
+}
+
+.tour-spotlight {
+  position: relative;
+  z-index: 35;
+  border-radius: 1.5rem;
+  animation: tour-ring-pulse 2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .heart-pulse,
   .animate-tab-enter,
   .animate-backdrop,
   .animate-modal-pop,
   .animate-gentle-bob,
-  .animate-float-heart {
+  .animate-float-heart,
+  .tour-spotlight {
     animation: none !important;
   }
 }
