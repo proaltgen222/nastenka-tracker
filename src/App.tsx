@@ -87,6 +87,15 @@ export function App() {
     }));
   };
 
+  const importFoodEntries = (entries: FoodEntry[]) => {
+    if (entries.length === 0) return;
+    setData((prev) => ({
+      ...prev,
+      isDemo: false,
+      foodEntries: [...prev.foodEntries, ...entries],
+    }));
+  };
+
   const updateFoodEntry = (entry: FoodEntry) => {
     setData((prev) => ({
       ...prev,
@@ -269,6 +278,7 @@ export function App() {
             onAddTemplate={addFoodTemplate}
             onDeleteTemplate={deleteFoodTemplate}
             onUpdateDailyLog={updateDailyLog}
+            onImportFoodEntries={importFoodEntries}
           />
         )}
 
@@ -301,6 +311,7 @@ export function App() {
             data={data}
             onUpdateSettings={updateSettings}
             onImportData={setData}
+            onImportFoodEntries={importFoodEntries}
             onLoadDemo={loadDemo}
             onClearAll={clearAllData}
           />

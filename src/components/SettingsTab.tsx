@@ -1,5 +1,6 @@
 import {
   Download,
+  FileSpreadsheet,
   Heart,
   Moon,
   Plus,
@@ -12,14 +13,16 @@ import {
   Upload,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
-import type { TrackerData, TrackerSettings } from '../types/tracker';
+import type { FoodEntry, TrackerData, TrackerSettings } from '../types/tracker';
 import { getLocalDateStr } from '../utils/dateAndStats';
+import { parseFatSecretCsv } from '../utils/fatsecretCsv';
 import { normalizeTrackerData } from '../utils/storage';
 
 interface SettingsTabProps {
   data: TrackerData;
   onUpdateSettings: (patch: Partial<TrackerSettings>) => void;
   onImportData: (nextData: TrackerData) => void;
+  onImportFoodEntries: (entries: FoodEntry[]) => void;
   onLoadDemo: () => void;
   onClearAll: () => void;
 }
@@ -28,6 +31,7 @@ export function SettingsTab({
   data,
   onUpdateSettings,
   onImportData,
+  onImportFoodEntries,
   onLoadDemo,
   onClearAll,
 }: SettingsTabProps) {
@@ -41,6 +45,7 @@ export function SettingsTab({
   const [confirmReset, setConfirmReset] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const csvInputRef = useRef<HTMLInputElement | null>(null);
 
   const showToast = (msg: string) => {
     setStatusMessage(msg);
@@ -117,6 +122,30 @@ export function SettingsTab({
       showToast('Данные успешно восстановлены из файла');
     } catch {
       showToast('Не получилось прочитать JSON-файл');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleImportFatSecretCsv = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const result = parseFatSecretCsv(text, data.foodEntries);
+      if (result.entries.length > 0) {
+        onImportFoodEntries(result.entries);
+        showToast(
+          `FatSecret CSV: добавлено ${result.entries.length} зап. за ${result.daysCount} дн.` +
+            (result.skippedDuplicates > 0 ? ` (пропущено дублей: ${result.skippedDuplicates})` : ''),
+        );
+      } else if (result.skippedDuplicates > 0) {
+        showToast('Все записи из этого CSV уже есть в дневнике');
+      } else {
+        showToast('Не удалось найти калории в CSV — проверь формат экспорта FatSecret');
+      }
+    } catch {
+      showToast('Не получилось прочитать CSV-файл');
     } finally {
       e.target.value = '';
     }
@@ -450,6 +479,39 @@ export function SettingsTab({
             type="file"
             accept=".json,application/json"
             onChange={handleImportFile}
+            className="hidden"
+          />
+        </div>
+
+        {/* FatSecret CSV Import */}
+        <div className="app-elevated rounded-2xl p-3.5 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                Импорт из FatSecret (CSV)
+              </div>
+              <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                В FatSecret: Дневник → Экспорт → формат CSV
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => csvInputRef.current?.click()}
+              className="flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition active:scale-95"
+              style={{
+                backgroundColor: 'var(--accent-peach-soft)',
+                color: 'var(--accent-peach)',
+              }}
+            >
+              <FileSpreadsheet className="h-4 w-4" />
+              Загрузить CSV
+            </button>
+          </div>
+          <input
+            ref={csvInputRef}
+            type="file"
+            accept=".csv,text/csv"
+            onChange={handleImportFatSecretCsv}
             className="hidden"
           />
         </div>

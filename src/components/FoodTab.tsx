@@ -4,14 +4,17 @@ import {
   Coffee,
   Cookie,
   Droplet,
+  FileSpreadsheet,
+  Loader2,
   Pencil,
   Plus,
+  ScanBarcode,
   Search,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type {
   DailyLog,
   FoodEntry,
@@ -24,6 +27,13 @@ import {
   getDayCalories,
   getRollingAverageCalories,
 } from '../utils/dateAndStats';
+import { parseFatSecretCsv } from '../utils/fatsecretCsv';
+import {
+  lookupProductByBarcode,
+  type OffProduct,
+  searchOpenFoodFacts,
+} from '../utils/openFoodFacts';
+import { BarcodeScannerModal } from './BarcodeScannerModal';
 
 interface FoodTabProps {
   data: TrackerData;
@@ -34,6 +44,7 @@ interface FoodTabProps {
   onAddTemplate: (tpl: FoodTemplate) => void;
   onDeleteTemplate: (id: string) => void;
   onUpdateDailyLog: (date: string, patch: Partial<DailyLog>) => void;
+  onImportFoodEntries: (entries: FoodEntry[]) => void;
 }
 
 const CATEGORIES: { id: MealCategory; label: string }[] = [
@@ -59,6 +70,7 @@ export function FoodTab({
   onAddTemplate,
   onDeleteTemplate,
   onUpdateDailyLog,
+  onImportFoodEntries,
 }: FoodTabProps) {
   const dayLog = data.dailyLogs[selectedDate];
   const isTastyDay = Boolean(dayLog?.tastyDay);
@@ -71,6 +83,23 @@ export function FoodTab({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [quickSearch, setQuickSearch] = useState('');
   const [showQuickPanel, setShowQuickPanel] = useState(true);
+
+  // Open Food Facts search & barcode scanner
+  const [offQuery, setOffQuery] = useState('');
+  const [offResults, setOffResults] = useState<OffProduct[]>([]);
+  const [offLoading, setOffLoading] = useState(false);
+  const [offError, setOffError] = useState<string | null>(null);
+  const [selectedOff, setSelectedOff] = useState<OffProduct | null>(null);
+  const [gramsInput, setGramsInput] = useState('100');
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const searchAbortRef = useRef<AbortController | null>(null);
+
+  // FatSecret quick total + CSV import
+  const [showFatSecretBox, setShowFatSecretBox] = useState(false);
+  const [fsCalories, setFsCalories] = useState('');
+  const [fsProtein, setFsProtein] = useState('');
+  const [fsToast, setFsToast] = useState<string | null>(null);
+  const csvInputRef = useRef<HTMLInputElement | null>(null);
 
   const dayEntries = useMemo(
     () =>
@@ -86,7 +115,6 @@ export function FoodTab({
   );
   const { avg: avg7d } = getRollingAverageCalories(data.foodEntries, selectedDate, 7);
 
-  // Recent unique dishes derived from history
   const recentFoods = useMemo(() => {
     const seen = new Set<string>();
     const list: FoodEntry[] = [];
@@ -113,6 +141,11 @@ export function FoodTab({
     if (!q) return recentFoods;
     return recentFoods.filter((r) => r.name.toLowerCase().includes(q));
   }, [recentFoods, quickSearch]);
+
+  const showNotice = (msg: string) => {
+    setFsToast(msg);
+    window.setTimeout(() => setFsToast(null), 4000);
+  };
 
   const resetForm = () => {
     setName('');
@@ -207,8 +240,138 @@ export function FoodTab({
     setSaveAsTemplate(false);
   };
 
+  const handleOffSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = offQuery.trim();
+    if (q.length < 2) return;
+
+    searchAbortRef.current?.abort();
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
+
+    setOffLoading(true);
+    setOffError(null);
+    setSelectedOff(null);
+    try {
+      const found = await searchOpenFoodFacts(q, controller.signal);
+      setOffResults(found);
+      if (found.length === 0) {
+        setOffError('В базе не нашлось точных совпадений — попробуй другое слово или штрихкод.');
+      }
+    } catch (err) {
+      if ((err as Error).name !== 'AbortError') {
+        setOffError('Не получилось загрузить список (проверь интернет).');
+      }
+    } finally {
+      setOffLoading(false);
+    }
+  };
+
+  const handleBarcodeDetected = async (barcode: string) => {
+    setScannerOpen(false);
+    setOffLoading(true);
+    setOffError(null);
+    setOffResults([]);
+    setSelectedOff(null);
+    try {
+      const product = await lookupProductByBarcode(barcode);
+      if (product) {
+        setSelectedOff(product);
+        setGramsInput('100');
+      } else {
+        setOffError(`Товар со штрихкодом ${barcode} не найден в Open Food Facts.`);
+      }
+    } catch {
+      setOffError('Ошибка при поиске штрихкода — проверь подключение к сети.');
+    } finally {
+      setOffLoading(false);
+    }
+  };
+
+  const gramsNum = Math.max(0, parseInt(gramsInput.replace(/\D/g, ''), 10) || 0);
+  const computedKcal = selectedOff
+    ? Math.round((selectedOff.kcalPer100g * gramsNum) / 100)
+    : 0;
+  const computedProtein =
+    selectedOff?.proteinPer100g !== undefined
+      ? Math.round((selectedOff.proteinPer100g * gramsNum) / 100)
+      : undefined;
+
+  const handleAddSelectedOff = () => {
+    if (!selectedOff || gramsNum <= 0 || computedKcal <= 0) return;
+    const label = selectedOff.brand
+      ? `${selectedOff.name} (${selectedOff.brand}, ${gramsNum} г)`
+      : `${selectedOff.name} (${gramsNum} г)`;
+    onAddFood({
+      id: generateId('food'),
+      date: selectedDate,
+      category,
+      name: label,
+      calories: computedKcal,
+      protein: computedProtein,
+      createdAt: Date.now(),
+    });
+    setSelectedOff(null);
+    setOffResults([]);
+    setOffQuery('');
+    showNotice(`Добавлено: ${label}`);
+  };
+
+  const handleAddFatSecretSummary = (e: React.FormEvent) => {
+    e.preventDefault();
+    const kcal = parseInt(fsCalories.replace(/\D/g, ''), 10);
+    if (Number.isNaN(kcal) || kcal <= 0) return;
+    const prot = fsProtein.trim() ? parseInt(fsProtein.replace(/\D/g, ''), 10) : undefined;
+    onAddFood({
+      id: generateId('fs-day'),
+      date: selectedDate,
+      category: 'lunch',
+      name: 'итог дня (FatSecret)',
+      calories: kcal,
+      protein: prot !== undefined && !Number.isNaN(prot) ? prot : undefined,
+      createdAt: Date.now(),
+    });
+    setFsCalories('');
+    setFsProtein('');
+    setShowFatSecretBox(false);
+    showNotice('Итог дня из FatSecret добавлен');
+  };
+
+  const handleImportCsv = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const res = parseFatSecretCsv(text, data.foodEntries);
+      if (res.entries.length > 0) {
+        onImportFoodEntries(res.entries);
+        showNotice(`Загружено ${res.entries.length} записей за ${res.daysCount} дн.`);
+      } else if (res.skippedDuplicates > 0) {
+        showNotice('Эти записи из FatSecret уже есть в дневнике');
+      } else {
+        showNotice('В CSV не нашлись калории — проверь, что файл из FatSecret');
+      }
+    } catch {
+      showNotice('Ошибка чтения CSV-файла');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
   return (
     <div className="space-y-4">
+      {fsToast && (
+        <div
+          className="app-card rounded-2xl px-4 py-3 text-xs font-medium"
+          style={{
+            backgroundColor: 'var(--accent-mint-soft)',
+            color: 'var(--accent-mint)',
+          }}
+        >
+          {fsToast}
+        </div>
+      )}
+
       {/* Top 2 numbers + Tasty Day Flag */}
       <div className="app-card rounded-3xl p-4 space-y-3">
         <div className="grid grid-cols-2 gap-3">
@@ -284,6 +447,184 @@ export function FoodTab({
         </div>
       </div>
 
+      {/* Product Search + Barcode Scanner (Open Food Facts) */}
+      <div className="app-card rounded-3xl p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <ScanBarcode className="h-4 w-4" style={{ color: 'var(--accent-mint)' }} />
+            <h2 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+              Найти продукт или штрихкод
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => setScannerOpen(true)}
+            className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition active:scale-95"
+            style={{
+              backgroundColor: 'var(--accent-mint-soft)',
+              color: 'var(--accent-mint)',
+            }}
+          >
+            <ScanBarcode className="h-3.5 w-3.5" />
+            Сканер
+          </button>
+        </div>
+
+        <form onSubmit={handleOffSearch} className="flex gap-2">
+          <div className="relative flex-1">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2"
+              style={{ color: 'var(--text-muted)' }}
+            />
+            <input
+              type="text"
+              placeholder="Напр.: творог простоквашино, банан..."
+              value={offQuery}
+              onChange={(e) => setOffQuery(e.target.value)}
+              className="app-input w-full rounded-xl py-2 pl-9 pr-3"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={offLoading || offQuery.trim().length < 2}
+            className="rounded-xl px-3.5 py-2 text-xs font-semibold transition active:scale-95 disabled:opacity-40"
+            style={{
+              backgroundColor: 'var(--accent-lavender-soft)',
+              color: 'var(--accent-lavender)',
+            }}
+          >
+            {offLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Найти'}
+          </button>
+        </form>
+
+        {offError && (
+          <div
+            className="rounded-2xl px-3 py-2 text-xs"
+            style={{
+              backgroundColor: 'var(--accent-peach-soft)',
+              color: 'var(--accent-peach)',
+            }}
+          >
+            {offError}
+          </div>
+        )}
+
+        {/* Selected product gram calculator */}
+        {selectedOff && (
+          <div className="app-elevated rounded-2xl p-3.5 space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  {selectedOff.name}
+                </div>
+                <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                  {selectedOff.brand ? `${selectedOff.brand} · ` : ''}
+                  {selectedOff.kcalPer100g} ккал / 100 г
+                  {selectedOff.proteinPer100g !== undefined
+                    ? ` · ${selectedOff.proteinPer100g} г белка`
+                    : ''}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedOff(null)}
+                aria-label="Закрыть продукт"
+                className="p-1"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[50, 100, 150, 200].map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  onClick={() => setGramsInput(String(g))}
+                  className="rounded-xl px-2.5 py-1 text-xs font-medium transition"
+                  style={{
+                    backgroundColor:
+                      gramsNum === g ? 'var(--accent-mint-soft)' : 'var(--bg-input)',
+                    color: gramsNum === g ? 'var(--accent-mint)' : 'var(--text-secondary)',
+                  }}
+                >
+                  {g} г
+                </button>
+              ))}
+              <div className="flex items-center gap-1">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={gramsInput}
+                  onChange={(e) => setGramsInput(e.target.value.replace(/\D/g, ''))}
+                  className="app-input w-20 rounded-xl px-2.5 py-1 text-center"
+                />
+                <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  г
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs" style={{ color: 'var(--text-primary)' }}>
+                Итого: <strong style={{ color: 'var(--accent-mint)' }}>{computedKcal} ккал</strong>
+                {computedProtein !== undefined ? ` · ${computedProtein} г белка` : ''}
+              </div>
+              <button
+                type="button"
+                onClick={handleAddSelectedOff}
+                disabled={gramsNum <= 0 || computedKcal <= 0}
+                className="flex items-center gap-1 rounded-xl px-3.5 py-2 text-xs font-semibold transition active:scale-95 disabled:opacity-40"
+                style={{
+                  backgroundColor: 'var(--accent-mint)',
+                  color: '#15131b',
+                }}
+              >
+                <Plus className="h-3.5 w-3.5" /> В дневник
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Search results */}
+        {!selectedOff && offResults.length > 0 && (
+          <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
+            {offResults.map((item, idx) => (
+              <button
+                key={`${item.code}-${idx}`}
+                type="button"
+                onClick={() => {
+                  setSelectedOff(item);
+                  setGramsInput('100');
+                }}
+                className="app-elevated flex w-full items-center justify-between gap-2 rounded-2xl px-3 py-2 text-left transition active:scale-[0.99]"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
+                    {item.name}
+                  </div>
+                  <div className="truncate text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    {item.brand ? `${item.brand} · ` : ''}
+                    {item.kcalPer100g} ккал / 100 г
+                    {item.proteinPer100g !== undefined ? ` · Б ${item.proteinPer100g} г` : ''}
+                  </div>
+                </div>
+                <span
+                  className="shrink-0 rounded-lg px-2 py-1 text-[11px] font-medium"
+                  style={{
+                    backgroundColor: 'var(--accent-lavender-soft)',
+                    color: 'var(--accent-lavender)',
+                  }}
+                >
+                  Выбрать
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* Add / Edit Meal Form */}
       <form onSubmit={handleSubmit} className="app-card rounded-3xl p-4 space-y-3">
         <div className="flex items-center justify-between">
@@ -302,7 +643,6 @@ export function FoodTab({
           )}
         </div>
 
-        {/* Meal Category Pills */}
         <div className="flex flex-wrap gap-1.5">
           {CATEGORIES.map((cat) => {
             const active = category === cat.id;
@@ -328,7 +668,6 @@ export function FoodTab({
           })}
         </div>
 
-        {/* Inputs */}
         <div className="space-y-2.5">
           <input
             type="text"
@@ -358,7 +697,6 @@ export function FoodTab({
           </div>
         </div>
 
-        {/* Home Food Helper Chips */}
         <div>
           <div className="mb-1.5 flex items-center gap-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
             <Droplet className="h-3.5 w-3.5" style={{ color: 'var(--accent-peach)' }} />
@@ -420,6 +758,86 @@ export function FoodTab({
           </button>
         </div>
       </form>
+
+      {/* FatSecret quick transfer & CSV import */}
+      <div className="app-card rounded-3xl p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <FileSpreadsheet className="h-4 w-4" style={{ color: 'var(--accent-peach)' }} />
+            <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+              Если считала в FatSecret
+            </span>
+          </div>
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              onClick={() => setShowFatSecretBox((v) => !v)}
+              className="rounded-xl px-2.5 py-1.5 text-xs font-medium transition active:scale-95"
+              style={{
+                backgroundColor: 'var(--accent-peach-soft)',
+                color: 'var(--accent-peach)',
+              }}
+            >
+              Вбить итог дня
+            </button>
+            <button
+              type="button"
+              onClick={() => csvInputRef.current?.click()}
+              className="rounded-xl px-2.5 py-1.5 text-xs font-medium transition active:scale-95"
+              style={{
+                backgroundColor: 'var(--accent-lavender-soft)',
+                color: 'var(--accent-lavender)',
+              }}
+            >
+              Импорт CSV
+            </button>
+            <input
+              ref={csvInputRef}
+              type="file"
+              accept=".csv,text/csv"
+              onChange={handleImportCsv}
+              className="hidden"
+            />
+          </div>
+        </div>
+
+        {showFatSecretBox && (
+          <form onSubmit={handleAddFatSecretSummary} className="app-elevated rounded-2xl p-3 space-y-2">
+            <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+              Быстро перенести готовый итог за день из FatSecret:
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="text"
+                inputMode="numeric"
+                placeholder="Ккал из FatSecret"
+                value={fsCalories}
+                onChange={(e) => setFsCalories(e.target.value.replace(/\D/g, ''))}
+                className="app-input rounded-xl px-3 py-2"
+              />
+              <input
+                type="text"
+                inputMode="numeric"
+                placeholder="Белки г (опц.)"
+                value={fsProtein}
+                onChange={(e) => setFsProtein(e.target.value.replace(/\D/g, ''))}
+                className="app-input rounded-xl px-3 py-2"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={!fsCalories.trim()}
+              className="w-full rounded-xl py-2 text-xs font-semibold disabled:opacity-40"
+              style={{
+                backgroundColor: 'var(--accent-peach)',
+                color: '#15131b',
+              }}
+            >
+              Записать итогом дня
+            </button>
+          </form>
+        )}
+      </div>
 
       {/* Templates & Recent Quick-Add */}
       <div className="app-card rounded-3xl p-4 space-y-3">
@@ -525,7 +943,7 @@ export function FoodTab({
         {dayEntries.length === 0 ? (
           <div className="py-6 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
             <Coffee className="mx-auto mb-2 h-6 w-6 opacity-60" />
-            Пока пусто — можно добавить блюдо выше или выбрать из шаблонов
+            Пока пусто — можно отсканировать продукт, найти в поиске или выбрать из шаблонов
           </div>
         ) : (
           <div className="space-y-2">
@@ -535,7 +953,10 @@ export function FoodTab({
               const catSum = items.reduce((s, i) => s + i.calories, 0);
               return (
                 <div key={cat.id} className="space-y-1.5">
-                  <div className="flex items-center justify-between px-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <div
+                    className="flex items-center justify-between px-1 text-xs"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
                     <span>{cat.label}</span>
                     <span>{catSum} ккал</span>
                   </div>
@@ -545,7 +966,10 @@ export function FoodTab({
                       className="app-elevated flex items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5"
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
+                        <div
+                          className="truncate text-sm font-medium"
+                          style={{ color: 'var(--text-primary)' }}
+                        >
                           {item.name}
                         </div>
                         <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
@@ -581,6 +1005,12 @@ export function FoodTab({
           </div>
         )}
       </div>
+
+      <BarcodeScannerModal
+        isOpen={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        onDetected={handleBarcodeDetected}
+      />
     </div>
   );
 }
