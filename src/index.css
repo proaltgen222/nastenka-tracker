@@ -1,0 +1,137 @@
+@import "tailwindcss";
+
+:root {
+  --bg-primary: #15131b;
+  --bg-card: #1e1b26;
+  --bg-elevated: #272332;
+  --bg-input: #231f2d;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --text-primary: #f4eff8;
+  --text-secondary: #b7aec4;
+  --text-muted: #847a94;
+  --accent-mint: #96e4c9;
+  --accent-mint-soft: rgba(150, 228, 201, 0.14);
+  --accent-lavender: #cbb8f2;
+  --accent-lavender-soft: rgba(203, 184, 242, 0.15);
+  --accent-peach: #f5b9a9;
+  --accent-peach-soft: rgba(245, 185, 169, 0.15);
+  --nav-bg: rgba(24, 21, 31, 0.88);
+  --shadow-card: 0 10px 30px -12px rgba(0, 0, 0, 0.45);
+  color-scheme: dark;
+}
+
+html.theme-light {
+  --bg-primary: #faf6f4;
+  --bg-card: #ffffff;
+  --bg-elevated: #f3edf7;
+  --bg-input: #f7f3f9;
+  --border-subtle: rgba(65, 48, 86, 0.09);
+  --text-primary: #2a2235;
+  --text-secondary: #625673;
+  --text-muted: #8d809e;
+  --accent-mint: #3fb893;
+  --accent-mint-soft: rgba(63, 184, 147, 0.14);
+  --accent-lavender: #8c6fd6;
+  --accent-lavender-soft: rgba(140, 111, 214, 0.14);
+  --accent-peach: #e58e79;
+  --accent-peach-soft: rgba(229, 142, 121, 0.16);
+  --nav-bg: rgba(255, 255, 255, 0.88);
+  --shadow-card: 0 10px 28px -12px rgba(72, 52, 92, 0.12);
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100dvh;
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto,
+    'Helvetica Neue', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior-y: contain;
+  touch-action: manipulation;
+}
+
+#root {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Prevent iOS Safari zoom on input focus */
+input,
+select,
+textarea {
+  font-size: 16px !important;
+}
+
+button {
+  touch-action: manipulation;
+}
+
+.safe-top {
+  padding-top: max(12px, env(safe-area-inset-top));
+}
+
+.safe-bottom-nav {
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+}
+
+.app-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+}
+
+.app-elevated {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.app-input {
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.app-input::placeholder {
+  color: var(--text-muted);
+}
+
+.app-input:focus {
+  outline: none;
+  border-color: var(--accent-lavender);
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-subtle);
+  border-radius: 9999px;
+}
+
+@keyframes soft-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+.heart-pulse {
+  animation: soft-pulse 3.2s ease-in-out infinite;
+}

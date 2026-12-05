@@ -1,0 +1,98 @@
+import { createEmptyTrackerData, DEFAULT_SETTINGS, DEFAULT_TEMPLATES } from '../data/demoData';
+import { DEFAULT_PERSONALIZATION } from '../data/personalMessages';
+import type { BikeTimerState, TrackerData } from '../types/tracker';
+
+const STORAGE_KEY = 'carely_nastenka_tracker_v1';
+const TIMER_KEY = 'carely_nastenka_bike_timer_v1';
+
+export function loadTrackerData(): TrackerData {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return createEmptyTrackerData();
+    const parsed = JSON.parse(raw) as Partial<TrackerData>;
+    return normalizeTrackerData(parsed);
+  } catch {
+    return createEmptyTrackerData();
+  }
+}
+
+export function saveTrackerData(data: TrackerData): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore storage quota errors gracefully
+  }
+}
+
+export function normalizeTrackerData(parsed: Partial<TrackerData>): TrackerData {
+  const base = createEmptyTrackerData();
+  const settings = parsed.settings ?? DEFAULT_SETTINGS;
+  const personalization = settings.personalization ?? DEFAULT_PERSONALIZATION;
+
+  return {
+    version: 1,
+    settings: {
+      calorieGoal: Number(settings.calorieGoal) > 0 ? Number(settings.calorieGoal) : DEFAULT_SETTINGS.calorieGoal,
+      stepGoal: Number(settings.stepGoal) > 0 ? Number(settings.stepGoal) : DEFAULT_SETTINGS.stepGoal,
+      bikeWorkoutsGoal:
+        Number(settings.bikeWorkoutsGoal) > 0
+          ? Number(settings.bikeWorkoutsGoal)
+          : DEFAULT_SETTINGS.bikeWorkoutsGoal,
+      theme: settings.theme === 'light' ? 'light' : 'dark',
+      showTodayWeightOnHome: Boolean(settings.showTodayWeightOnHome),
+      personalization: {
+        herNames:
+          Array.isArray(personalization.herNames) && personalization.herNames.length > 0
+            ? personalization.herNames.map((s) => String(s).trim().toLowerCase()).filter(Boolean)
+            : [...DEFAULT_PERSONALIZATION.herNames],
+        hisNames:
+          Array.isArray(personalization.hisNames) && personalization.hisNames.length > 0
+            ? personalization.hisNames.map((s) => String(s).trim().toLowerCase()).filter(Boolean)
+            : [...DEFAULT_PERSONALIZATION.hisNames],
+        customNotes:
+          Array.isArray(personalization.customNotes) && personalization.customNotes.length > 0
+            ? personalization.customNotes.map((s) => String(s).trim()).filter(Boolean)
+            : [...DEFAULT_PERSONALIZATION.customNotes],
+      },
+    },
+    dailyLogs: parsed.dailyLogs && typeof parsed.dailyLogs === 'object' ? parsed.dailyLogs : base.dailyLogs,
+    foodEntries: Array.isArray(parsed.foodEntries) ? parsed.foodEntries : [],
+    foodTemplates: Array.isArray(parsed.foodTemplates) ? parsed.foodTemplates : [...DEFAULT_TEMPLATES],
+    bikeWorkouts: Array.isArray(parsed.bikeWorkouts) ? parsed.bikeWorkouts : [],
+    measurements: Array.isArray(parsed.measurements) ? parsed.measurements : [],
+    biaEntries: Array.isArray(parsed.biaEntries) ? parsed.biaEntries : [],
+    isDemo: Boolean(parsed.isDemo),
+  };
+}
+
+export function loadBikeTimer(): BikeTimerState {
+  const fallback: BikeTimerState = {
+    mode: 'countdown',
+    targetMinutes: 30,
+    isRunning: false,
+    startedAt: null,
+    accumulatedMs: 0,
+  };
+  try {
+    const raw = localStorage.getItem(TIMER_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as Partial<BikeTimerState>;
+    return {
+      mode: parsed.mode === 'stopwatch' ? 'stopwatch' : 'countdown',
+      targetMinutes: Number(parsed.targetMinutes) > 0 ? Number(parsed.targetMinutes) : 30,
+      isRunning: Boolean(parsed.isRunning),
+      startedAt: typeof parsed.startedAt === 'number' ? parsed.startedAt : null,
+      accumulatedMs: typeof parsed.accumulatedMs === 'number' ? parsed.accumulatedMs : 0,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+export function saveBikeTimer(timer: BikeTimerState): void {
+  try {
+    localStorage.setItem(TIMER_KEY, JSON.stringify(timer));
+  } catch {
+    // Ignore storage errors
+  }
+}
