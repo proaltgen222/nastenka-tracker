@@ -33,11 +33,11 @@ export function LoveNoteModal({ isOpen, onClose, personalization }: LoveNoteModa
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-4 backdrop-blur-sm sm:items-center"
+      className="animate-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-4 backdrop-blur-sm sm:items-center"
       onClick={onClose}
     >
       <div
-        className="app-card relative w-full max-w-md rounded-3xl p-6 transition-all"
+        className="animate-modal-pop app-card relative w-full max-w-md rounded-3xl p-6 transition-all"
         onClick={(e) => e.stopPropagation()}
       >
         <button

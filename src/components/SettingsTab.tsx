@@ -25,6 +25,8 @@ interface SettingsTabProps {
   onImportFoodEntries: (entries: FoodEntry[]) => void;
   onLoadDemo: () => void;
   onClearAll: () => void;
+  onOpenTutorial: () => void;
+  onOpenMorningGreeting: () => void;
 }
 
 export function SettingsTab({
@@ -34,6 +36,8 @@ export function SettingsTab({
   onImportFoodEntries,
   onLoadDemo,
   onClearAll,
+  onOpenTutorial,
+  onOpenMorningGreeting,
 }: SettingsTabProps) {
   const { settings } = data;
   const { personalization } = settings;
@@ -439,6 +443,25 @@ export function SettingsTab({
           <span>
             Все записи хранятся локально в браузере телефона. Раз в пару недель сохраняй JSON-бэкап ниже, чтобы не потерять историю при очистке кэша.
           </span>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2 pt-2 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={onOpenTutorial}
+            className="app-elevated rounded-2xl py-2.5 text-xs font-medium transition active:scale-95"
+            style={{ color: 'var(--accent-mint)' }}
+          >
+            Показать туториал знакомства
+          </button>
+          <button
+            type="button"
+            onClick={onOpenMorningGreeting}
+            className="app-elevated rounded-2xl py-2.5 text-xs font-medium transition active:scale-95"
+            style={{ color: 'var(--accent-peach)' }}
+          >
+            Открыть утреннее приветствие
+          </button>
         </div>
       </div>
 

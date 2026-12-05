@@ -135,3 +135,95 @@ button {
 .heart-pulse {
   animation: soft-pulse 3.2s ease-in-out infinite;
 }
+
+@keyframes fade-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes modal-pop {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes backdrop-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes float-up-heart {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.6);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(-6px) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-76px) scale(0.85);
+  }
+}
+
+@keyframes gentle-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.animate-tab-enter {
+  animation: fade-slide-up 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-backdrop {
+  animation: backdrop-fade 0.22s ease-out both;
+}
+
+.animate-modal-pop {
+  animation: modal-pop 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-gentle-bob {
+  animation: gentle-bob 3s ease-in-out infinite;
+}
+
+.animate-float-heart {
+  animation: float-up-heart 1.3s ease-out forwards;
+}
+
+.app-card {
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .heart-pulse,
+  .animate-tab-enter,
+  .animate-backdrop,
+  .animate-modal-pop,
+  .animate-gentle-bob,
+  .animate-float-heart {
+    animation: none !important;
+  }
+}
+

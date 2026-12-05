@@ -4,20 +4,24 @@ import {
   Heart,
   Home,
   Settings,
+  Sun,
   Utensils,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ActivityTab } from './components/ActivityTab';
 import { BodyAndChartsTab } from './components/BodyAndChartsTab';
+import { DailyMorningModal } from './components/DailyMorningModal';
 import { DashboardTab } from './components/DashboardTab';
 import { DateNavigator } from './components/DateNavigator';
 import { FoodTab } from './components/FoodTab';
 import { LoveNoteModal } from './components/LoveNoteModal';
 import { SettingsTab } from './components/SettingsTab';
+import { WelcomeTutorialModal } from './components/WelcomeTutorialModal';
 import {
   createDemoTrackerData,
   createEmptyTrackerData,
 } from './data/demoData';
+import { getMskDateAndHour } from './data/personalMessages';
 import type {
   BiaEntry,
   BikeWorkout,
@@ -40,11 +44,80 @@ const TABS: { id: TabId; label: string; icon: typeof Home }[] = [
   { id: 'settings', label: 'Настройки', icon: Settings },
 ];
 
+const TUTORIAL_KEY = 'carely_tutorial_seen_v1';
+const MORNING_KEY = 'carely_last_morning_msk_v1';
+
 export function App() {
   const [data, setData] = useState<TrackerData>(() => loadTrackerData());
   const [activeTab, setActiveTab] = useState<TabId>('today');
   const [selectedDate, setSelectedDate] = useState<string>(() => getLocalDateStr());
   const [loveModalOpen, setLoveModalOpen] = useState(false);
+
+  const [mskInfo, setMskInfo] = useState(() => getMskDateAndHour());
+  const [tutorialOpen, setTutorialOpen] = useState(() => {
+    try {
+      return localStorage.getItem(TUTORIAL_KEY) !== '1';
+    } catch {
+      return false;
+    }
+  });
+  const [morningOpen, setMorningOpen] = useState(() => {
+    try {
+      const seenTutorial = localStorage.getItem(TUTORIAL_KEY) === '1';
+      if (!seenTutorial) return false;
+      const { mskDate, mskHour } = getMskDateAndHour();
+      const lastMorning = localStorage.getItem(MORNING_KEY);
+      return mskHour >= 6 && lastMorning !== mskDate;
+    } catch {
+      return false;
+    }
+  });
+
+  // Re-check 06:00 MSK greeting when returning to the PWA tab on iPhone
+  useEffect(() => {
+    const checkMorningOnReturn = () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const seenTutorial = localStorage.getItem(TUTORIAL_KEY) === '1';
+        if (!seenTutorial) return;
+        const nextMsk = getMskDateAndHour();
+        setMskInfo(nextMsk);
+        const lastMorning = localStorage.getItem(MORNING_KEY);
+        if (nextMsk.mskHour >= 6 && lastMorning !== nextMsk.mskDate) {
+          setMorningOpen(true);
+        }
+      } catch {
+        // ignore storage errors
+      }
+    };
+    document.addEventListener('visibilitychange', checkMorningOnReturn);
+    return () => document.removeEventListener('visibilitychange', checkMorningOnReturn);
+  }, []);
+
+  const handleFinishTutorial = () => {
+    setTutorialOpen(false);
+    try {
+      const isFirstTime = localStorage.getItem(TUTORIAL_KEY) !== '1';
+      localStorage.setItem(TUTORIAL_KEY, '1');
+      if (isFirstTime) {
+        const currentMsk = getMskDateAndHour();
+        if (currentMsk.mskHour >= 6) {
+          localStorage.setItem(MORNING_KEY, currentMsk.mskDate);
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleCloseMorning = () => {
+    setMorningOpen(false);
+    try {
+      localStorage.setItem(MORNING_KEY, mskInfo.mskDate);
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   useEffect(() => {
     saveTrackerData(data);
@@ -230,19 +303,37 @@ export function App() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setLoveModalOpen(true)}
-            aria-label="Открыть тёплую записку"
-            className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition active:scale-95"
-            style={{
-              backgroundColor: 'var(--accent-peach-soft)',
-              color: 'var(--accent-peach)',
-            }}
-          >
-            <Heart className="h-3.5 w-3.5 fill-current" />
-            <span>записка</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setMskInfo(getMskDateAndHour());
+                setMorningOpen(true);
+              }}
+              aria-label="Открыть утреннее приветствие"
+              className="flex h-8 w-8 items-center justify-center rounded-full transition active:scale-95"
+              style={{
+                backgroundColor: 'var(--accent-lavender-soft)',
+                color: 'var(--accent-lavender)',
+              }}
+            >
+              <Sun className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setLoveModalOpen(true)}
+              aria-label="Открыть тёплую записку"
+              className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition active:scale-95"
+              style={{
+                backgroundColor: 'var(--accent-peach-soft)',
+                color: 'var(--accent-peach)',
+              }}
+            >
+              <Heart className="h-3.5 w-3.5 fill-current" />
+              <span>записка</span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -258,63 +349,78 @@ export function App() {
         )}
 
         {activeTab === 'today' && (
-          <DashboardTab
-            key={selectedDate}
-            data={data}
-            selectedDate={selectedDate}
-            onUpdateDailyLog={updateDailyLog}
-            onNavigateTab={setActiveTab}
-            onOpenLoveNote={() => setLoveModalOpen(true)}
-          />
+          <div key={`tab-today-${selectedDate}`} className="animate-tab-enter">
+            <DashboardTab
+              key={selectedDate}
+              data={data}
+              selectedDate={selectedDate}
+              onUpdateDailyLog={updateDailyLog}
+              onNavigateTab={setActiveTab}
+              onOpenLoveNote={() => setLoveModalOpen(true)}
+            />
+          </div>
         )}
 
         {activeTab === 'food' && (
-          <FoodTab
-            data={data}
-            selectedDate={selectedDate}
-            onAddFood={addFoodEntry}
-            onUpdateFood={updateFoodEntry}
-            onDeleteFood={deleteFoodEntry}
-            onAddTemplate={addFoodTemplate}
-            onDeleteTemplate={deleteFoodTemplate}
-            onUpdateDailyLog={updateDailyLog}
-            onImportFoodEntries={importFoodEntries}
-          />
+          <div key={`tab-food-${selectedDate}`} className="animate-tab-enter">
+            <FoodTab
+              data={data}
+              selectedDate={selectedDate}
+              onAddFood={addFoodEntry}
+              onUpdateFood={updateFoodEntry}
+              onDeleteFood={deleteFoodEntry}
+              onAddTemplate={addFoodTemplate}
+              onDeleteTemplate={deleteFoodTemplate}
+              onUpdateDailyLog={updateDailyLog}
+              onImportFoodEntries={importFoodEntries}
+            />
+          </div>
         )}
 
         {activeTab === 'activity' && (
-          <ActivityTab
-            data={data}
-            selectedDate={selectedDate}
-            onUpdateDailyLog={updateDailyLog}
-            onAddBikeWorkout={addBikeWorkout}
-            onDeleteBikeWorkout={deleteBikeWorkout}
-          />
+          <div key={`tab-activity-${selectedDate}`} className="animate-tab-enter">
+            <ActivityTab
+              data={data}
+              selectedDate={selectedDate}
+              onUpdateDailyLog={updateDailyLog}
+              onAddBikeWorkout={addBikeWorkout}
+              onDeleteBikeWorkout={deleteBikeWorkout}
+            />
+          </div>
         )}
 
         {activeTab === 'body' && (
-          <BodyAndChartsTab
-            key={selectedDate}
-            data={data}
-            selectedDate={selectedDate}
-            onUpdateDailyLog={updateDailyLog}
-            onAddMeasurement={addMeasurement}
-            onDeleteMeasurement={deleteMeasurement}
-            onAddBia={addBia}
-            onDeleteBia={deleteBia}
-            onLoadDemo={loadDemo}
-          />
+          <div key={`tab-body-${selectedDate}`} className="animate-tab-enter">
+            <BodyAndChartsTab
+              key={selectedDate}
+              data={data}
+              selectedDate={selectedDate}
+              onUpdateDailyLog={updateDailyLog}
+              onAddMeasurement={addMeasurement}
+              onDeleteMeasurement={deleteMeasurement}
+              onAddBia={addBia}
+              onDeleteBia={deleteBia}
+              onLoadDemo={loadDemo}
+            />
+          </div>
         )}
 
         {activeTab === 'settings' && (
-          <SettingsTab
-            data={data}
-            onUpdateSettings={updateSettings}
-            onImportData={setData}
-            onImportFoodEntries={importFoodEntries}
-            onLoadDemo={loadDemo}
-            onClearAll={clearAllData}
-          />
+          <div key="tab-settings" className="animate-tab-enter">
+            <SettingsTab
+              data={data}
+              onUpdateSettings={updateSettings}
+              onImportData={setData}
+              onImportFoodEntries={importFoodEntries}
+              onLoadDemo={loadDemo}
+              onClearAll={clearAllData}
+              onOpenTutorial={() => setTutorialOpen(true)}
+              onOpenMorningGreeting={() => {
+                setMskInfo(getMskDateAndHour());
+                setMorningOpen(true);
+              }}
+            />
+          </div>
         )}
       </main>
 
@@ -360,6 +466,21 @@ export function App() {
       <LoveNoteModal
         isOpen={loveModalOpen}
         onClose={() => setLoveModalOpen(false)}
+        personalization={data.settings.personalization}
+      />
+
+      <WelcomeTutorialModal
+        key={tutorialOpen ? 'tut-open' : 'tut-closed'}
+        isOpen={tutorialOpen}
+        onFinish={handleFinishTutorial}
+        personalization={data.settings.personalization}
+      />
+
+      <DailyMorningModal
+        key={mskInfo.mskDate}
+        isOpen={morningOpen && !tutorialOpen}
+        mskDate={mskInfo.mskDate}
+        onClose={handleCloseMorning}
         personalization={data.settings.personalization}
       />
     </div>
