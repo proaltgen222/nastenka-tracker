@@ -68,6 +68,25 @@ export function normalizeTrackerData(parsed: Partial<TrackerData>): TrackerData 
             : [...DEFAULT_PERSONALIZATION.hisNames],
         customNotes: mergedNotes,
       },
+      telegramShare: {
+        enabled: Boolean(settings.telegramShare?.enabled),
+        botToken:
+          typeof settings.telegramShare?.botToken === 'string'
+            ? settings.telegramShare.botToken.trim()
+            : '',
+        chatId:
+          typeof settings.telegramShare?.chatId === 'string'
+            ? settings.telegramShare.chatId.trim()
+            : '',
+        autoSendOnSave:
+          settings.telegramShare?.autoSendOnSave !== undefined
+            ? Boolean(settings.telegramShare.autoSendOnSave)
+            : true,
+        lastSentAt:
+          typeof settings.telegramShare?.lastSentAt === 'number'
+            ? settings.telegramShare.lastSentAt
+            : undefined,
+      },
     },
     dailyLogs: parsed.dailyLogs && typeof parsed.dailyLogs === 'object' ? parsed.dailyLogs : base.dailyLogs,
     foodEntries: Array.isArray(parsed.foodEntries) ? parsed.foodEntries : [],

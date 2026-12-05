@@ -17,6 +17,12 @@ export const DEFAULT_SETTINGS: TrackerSettings = {
   theme: 'dark',
   showTodayWeightOnHome: false,
   personalization: DEFAULT_PERSONALIZATION,
+  telegramShare: {
+    enabled: false,
+    botToken: '',
+    chatId: '',
+    autoSendOnSave: true,
+  },
 };
 
 export const DEFAULT_TEMPLATES: FoodTemplate[] = [

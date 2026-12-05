@@ -7,7 +7,7 @@ import {
   Sun,
   Utensils,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityTab } from './components/ActivityTab';
 import { BodyAndChartsTab } from './components/BodyAndChartsTab';
 import { DailyMorningModal } from './components/DailyMorningModal';
@@ -37,6 +37,7 @@ import type {
 } from './types/tracker';
 import { getLocalDateStr } from './utils/dateAndStats';
 import { loadTrackerData, saveTrackerData } from './utils/storage';
+import { buildTelegramDaySummary, sendSummaryToTelegram } from './utils/telegramShare';
 
 const TABS: { id: TabId; label: string; icon: typeof Home }[] = [
   { id: 'today', label: 'Сегодня', icon: Home },
@@ -57,6 +58,7 @@ export function App() {
   const [selectedDate, setSelectedDate] = useState<string>(() => getLocalDateStr());
   const [loveModalOpen, setLoveModalOpen] = useState(false);
   const [tourStep, setTourStep] = useState<number | null>(null);
+  const lastSentSummaryRef = useRef<string | null>(null);
 
   const [mskInfo, setMskInfo] = useState(() => getMskDateAndHour());
   const [tutorialOpen, setTutorialOpen] = useState(() => {
@@ -167,6 +169,29 @@ export function App() {
   useEffect(() => {
     saveTrackerData(data);
   }, [data]);
+
+  // Debounced auto-send to Telegram when explicitly enabled by user
+  useEffect(() => {
+    const tg = data.settings.telegramShare;
+    if (!tg?.enabled || !tg.autoSendOnSave || data.isDemo) return;
+    if (!tg.botToken.trim() || !tg.chatId.trim()) return;
+
+    const summaryText = buildTelegramDaySummary(data, selectedDate);
+    if (lastSentSummaryRef.current === null) {
+      lastSentSummaryRef.current = summaryText;
+      return;
+    }
+    if (lastSentSummaryRef.current === summaryText) return;
+
+    const timerId = window.setTimeout(async () => {
+      const res = await sendSummaryToTelegram(data, selectedDate);
+      if (res.ok) {
+        lastSentSummaryRef.current = summaryText;
+      }
+    }, 4000);
+
+    return () => window.clearTimeout(timerId);
+  }, [data, selectedDate]);
 
   // Apply theme class & Safari status bar theme-color dynamically
   useEffect(() => {
@@ -343,7 +368,13 @@ export function App() {
                 для настеньки
               </h1>
               <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                {data.isDemo ? 'демо-режим · можно очистить в настройках' : 'бережный баланс каждый день'}
+                {data.isDemo
+                  ? 'демо-режим · можно очистить в настройках'
+                  : data.settings.telegramShare.enabled &&
+                      data.settings.telegramShare.botToken.trim() &&
+                      data.settings.telegramShare.chatId.trim()
+                    ? 'отправка в Telegram включена'
+                    : 'бережный баланс каждый день'}
               </p>
             </div>
           </div>

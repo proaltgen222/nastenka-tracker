@@ -1,0 +1,138 @@
+import type { TrackerData } from '../types/tracker';
+import {
+  formatReadableDate,
+  getDayCalories,
+  getRollingAverageCalories,
+  getWeekBikeCount,
+  getWeeklyWeightSummary,
+} from './dateAndStats';
+
+const MOOD_LABELS: Record<string, string> = {
+  calm: 'спокойно',
+  happy: 'радостно',
+  tired: 'устала',
+  anxious: 'тревожно',
+};
+
+export function buildTelegramDaySummary(data: TrackerData, dateStr: string): string {
+  const log = data.dailyLogs[dateStr];
+  const dayMeals = data.foodEntries.filter((f) => f.date === dateStr);
+  const { calories, protein } = getDayCalories(data.foodEntries, dateStr);
+  const { avg: avgCal7d } = getRollingAverageCalories(data.foodEntries, dateStr, 7);
+  const weightSummary = getWeeklyWeightSummary(data.dailyLogs, dateStr);
+  const weekBike = getWeekBikeCount(data.bikeWorkouts, dateStr);
+  const dayBikes = data.bikeWorkouts.filter((b) => b.date === dateStr);
+  const dayMeasurements = data.measurements.filter((m) => m.date === dateStr);
+  const dayBia = data.biaEntries.filter((b) => b.date === dateStr);
+
+  const lines: string[] = [
+    `🌷 Дневник настеньки · ${formatReadableDate(dateStr)} (${dateStr})`,
+    '',
+  ];
+
+  // Weight
+  const weightParts: string[] = [];
+  if (weightSummary.currentAvg !== null) {
+    weightParts.push(`ср. 7 дн: ${weightSummary.currentAvg.toFixed(1)} кг`);
+  }
+  if (log?.weight !== undefined) {
+    weightParts.push(`утром: ${log.weight.toFixed(1)} кг`);
+  }
+  if (weightParts.length > 0) {
+    lines.push(`⚖️ Вес: ${weightParts.join(' · ')}`);
+  }
+
+  // Calories & Meals
+  const calLine = log?.tastyDay
+    ? `🍽 Еда: ${calories} ккал (Вкусный день)`
+    : `🍽 Еда: ${calories} / ${data.settings.calorieGoal} ккал`;
+  lines.push(
+    calLine +
+      (protein > 0 ? ` · Б: ${protein} г` : '') +
+      (avgCal7d !== null ? ` (ср. 7 дн: ${avgCal7d})` : ''),
+  );
+  if (dayMeals.length > 0) {
+    for (const m of dayMeals) {
+      lines.push(`   • ${m.name} — ${m.calories} ккал`);
+    }
+  }
+
+  // Steps & Bike
+  if (log?.steps !== undefined) {
+    lines.push(`👟 Шаги: ${log.steps.toLocaleString('ru-RU')} / ${data.settings.stepGoal.toLocaleString('ru-RU')}`);
+  }
+  lines.push(
+    `🚲 Велик (неделя): ${weekBike} / ${data.settings.bikeWorkoutsGoal}` +
+      (dayBikes.length > 0
+        ? ` (сегодня: ${dayBikes.map((b) => `${b.durationMin} мин`).join(', ')})`
+        : ''),
+  );
+
+  // Wellness
+  const wellness: string[] = [];
+  if (log?.sleepHours !== undefined) wellness.push(`сон ${log.sleepHours} ч`);
+  if (log?.energy !== undefined) wellness.push(`энергия ${log.energy}/5`);
+  if (log?.mood) wellness.push(`настроение: ${MOOD_LABELS[log.mood] ?? log.mood}`);
+  if (log?.cycleDay) wellness.push('день цикла / ПМС');
+  if (wellness.length > 0) {
+    lines.push(`🌙 Самочувствие: ${wellness.join(' · ')}`);
+  }
+
+  // Measurements & BIA
+  for (const m of dayMeasurements) {
+    const parts = [
+      m.waistCm !== undefined ? `талия ${m.waistCm} см` : null,
+      m.hipsCm !== undefined ? `бёдра ${m.hipsCm} см` : null,
+    ].filter(Boolean);
+    if (parts.length > 0) lines.push(`📏 Замеры: ${parts.join(', ')}`);
+  }
+
+  for (const b of dayBia) {
+    const parts = [
+      b.bodyFatPct !== undefined ? `жир ${b.bodyFatPct}%` : null,
+      b.skeletalMuscleKg !== undefined ? `мышцы ${b.skeletalMuscleKg} кг` : null,
+      b.waterPct !== undefined ? `вода ${b.waterPct}%` : null,
+    ].filter(Boolean);
+    if (parts.length > 0) lines.push(`⌚ BIA: ${parts.join(', ')}`);
+  }
+
+  return lines.join('\n');
+}
+
+export async function sendSummaryToTelegram(
+  data: TrackerData,
+  dateStr: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const cfg = data.settings.telegramShare;
+  if (!cfg?.enabled) {
+    return { ok: false, error: 'Отправка выключена' };
+  }
+  const token = cfg.botToken.trim();
+  const chatId = cfg.chatId.trim();
+  if (!token || !chatId) {
+    return { ok: false, error: 'Не указаны Bot Token или Chat ID' };
+  }
+
+  const text = buildTelegramDaySummary(data, dateStr);
+  const url = `https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`;
+
+  try {
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text,
+        disable_notification: true,
+      }),
+    });
+
+    if (!resp.ok) {
+      const errBody = await resp.text().catch(() => '');
+      return { ok: false, error: `Telegram ${resp.status}: ${errBody.slice(0, 120)}` };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'Ошибка сети при отправке в Telegram' };
+  }
+}

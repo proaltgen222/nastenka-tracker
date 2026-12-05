@@ -63,6 +63,14 @@ export interface PersonalizationSettings {
   customNotes: string[];
 }
 
+export interface TelegramShareSettings {
+  enabled: boolean;
+  botToken: string;
+  chatId: string;
+  autoSendOnSave: boolean;
+  lastSentAt?: number;
+}
+
 export interface TrackerSettings {
   calorieGoal: number;
   stepGoal: number;
@@ -70,6 +78,7 @@ export interface TrackerSettings {
   theme: 'dark' | 'light';
   showTodayWeightOnHome: boolean;
   personalization: PersonalizationSettings;
+  telegramShare: TelegramShareSettings;
 }
 
 export interface TrackerData {

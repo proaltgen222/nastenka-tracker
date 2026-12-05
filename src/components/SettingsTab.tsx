@@ -9,6 +9,7 @@ import {
   Moon,
   Plus,
   RotateCcw,
+  Send,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -21,6 +22,7 @@ import type { FoodEntry, TrackerData, TrackerSettings } from '../types/tracker';
 import { getLocalDateStr } from '../utils/dateAndStats';
 import { parseFatSecretCsv } from '../utils/fatsecretCsv';
 import { normalizeTrackerData } from '../utils/storage';
+import { sendSummaryToTelegram } from '../utils/telegramShare';
 
 interface SettingsTabProps {
   data: TrackerData;
@@ -54,10 +56,12 @@ export function SettingsTab({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
 
-  // 3 clean collapsed-by-default accordions
+  // Clean collapsed-by-default accordions
   const [openPersonal, setOpenPersonal] = useState(false);
+  const [openShare, setOpenShare] = useState(false);
   const [openBackup, setOpenBackup] = useState(false);
   const [openHelp, setOpenHelp] = useState(false);
+  const [sendingNow, setSendingNow] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const csvInputRef = useRef<HTMLInputElement | null>(null);
@@ -458,7 +462,203 @@ export function SettingsTab({
         )}
       </div>
 
-      {/* Accordion 2: Backup, FatSecret CSV & Demo */}
+      {/* Accordion 2: Transparent Telegram Share */}
+      <div className="app-card rounded-3xl p-4">
+        <button
+          type="button"
+          onClick={() => setOpenShare((v) => !v)}
+          className="flex w-full items-center justify-between gap-2 text-left"
+        >
+          <div className="flex items-center gap-2.5">
+            <Send className="h-4 w-4" style={{ color: 'var(--accent-lavender)' }} />
+            <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+              Делиться дневником (Telegram)
+            </span>
+            <span
+              className="rounded-full px-2 py-0.5 text-[10px] font-medium"
+              style={{
+                backgroundColor: settings.telegramShare.enabled
+                  ? 'var(--accent-mint-soft)'
+                  : 'var(--bg-elevated)',
+                color: settings.telegramShare.enabled
+                  ? 'var(--accent-mint)'
+                  : 'var(--text-muted)',
+              }}
+            >
+              {settings.telegramShare.enabled ? 'Вкл' : 'Выкл'}
+            </span>
+          </div>
+          {openShare ? (
+            <ChevronUp className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />
+          ) : (
+            <ChevronDown className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />
+          )}
+        </button>
+
+        {openShare && (
+          <div
+            className="animate-tab-enter mt-3.5 space-y-3 border-t pt-3.5"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            <div className="app-elevated rounded-2xl p-3 space-y-2">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
+                  Отправлять данные в Telegram
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.telegramShare.enabled}
+                  onClick={() =>
+                    onUpdateSettings({
+                      telegramShare: {
+                        ...settings.telegramShare,
+                        enabled: !settings.telegramShare.enabled,
+                      },
+                    })
+                  }
+                  className="relative h-7 w-12 shrink-0 rounded-full transition-colors"
+                  style={{
+                    backgroundColor: settings.telegramShare.enabled
+                      ? 'var(--accent-mint)'
+                      : 'var(--bg-input)',
+                  }}
+                >
+                  <span
+                    className="block h-5 w-5 rounded-full bg-white shadow transition-transform"
+                    style={{
+                      transform: settings.telegramShare.enabled
+                        ? 'translateX(24px)'
+                        : 'translateX(4px)',
+                    }}
+                  />
+                </button>
+              </div>
+              <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                Когда переключатель включён, твои записи за день (еда, шаги, тренировки, вес, замеры и самочувствие) отправляются в выбранный Telegram-чат. Выключить можно в любой момент.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <div>
+                <label className="mb-1 block text-xs" style={{ color: 'var(--text-secondary)' }}>
+                  Telegram Bot Token
+                </label>
+                <input
+                  type="password"
+                  placeholder="123456789:AA..."
+                  value={settings.telegramShare.botToken}
+                  onChange={(e) =>
+                    onUpdateSettings({
+                      telegramShare: {
+                        ...settings.telegramShare,
+                        botToken: e.target.value,
+                      },
+                    })
+                  }
+                  className="app-input w-full rounded-xl px-3 py-2"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs" style={{ color: 'var(--text-secondary)' }}>
+                  Telegram Chat ID
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="Например, 123456789"
+                  value={settings.telegramShare.chatId}
+                  onChange={(e) =>
+                    onUpdateSettings({
+                      telegramShare: {
+                        ...settings.telegramShare,
+                        chatId: e.target.value,
+                      },
+                    })
+                  }
+                  className="app-input w-full rounded-xl px-3 py-2"
+                />
+              </div>
+            </div>
+
+            <div className="app-elevated flex items-center justify-between gap-3 rounded-2xl p-3">
+              <div>
+                <div className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
+                  Автоотправка при изменениях
+                </div>
+                <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  Отправляет обновлённую сводку через несколько секунд после записи
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={settings.telegramShare.autoSendOnSave}
+                onClick={() =>
+                  onUpdateSettings({
+                    telegramShare: {
+                      ...settings.telegramShare,
+                      autoSendOnSave: !settings.telegramShare.autoSendOnSave,
+                    },
+                  })
+                }
+                className="relative h-7 w-12 shrink-0 rounded-full transition-colors"
+                style={{
+                  backgroundColor: settings.telegramShare.autoSendOnSave
+                    ? 'var(--accent-lavender)'
+                    : 'var(--bg-input)',
+                }}
+              >
+                <span
+                  className="block h-5 w-5 rounded-full bg-white shadow transition-transform"
+                  style={{
+                    transform: settings.telegramShare.autoSendOnSave
+                      ? 'translateX(24px)'
+                      : 'translateX(4px)',
+                  }}
+                />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              disabled={
+                sendingNow ||
+                !settings.telegramShare.enabled ||
+                !settings.telegramShare.botToken.trim() ||
+                !settings.telegramShare.chatId.trim()
+              }
+              onClick={async () => {
+                setSendingNow(true);
+                const res = await sendSummaryToTelegram(data, getLocalDateStr());
+                setSendingNow(false);
+                if (res.ok) {
+                  onUpdateSettings({
+                    telegramShare: {
+                      ...settings.telegramShare,
+                      lastSentAt: Date.now(),
+                    },
+                  });
+                  showToast('Сводка за сегодня отправлена в Telegram');
+                } else {
+                  showToast(res.error ?? 'Не удалось отправить');
+                }
+              }}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl py-2.5 text-xs font-semibold transition active:scale-95 disabled:opacity-40"
+              style={{
+                backgroundColor: 'var(--accent-lavender)',
+                color: '#15131b',
+              }}
+            >
+              <Send className="h-3.5 w-3.5" />
+              {sendingNow ? 'Отправляю...' : 'Отправить сводку за сегодня сейчас'}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Accordion 3: Backup, FatSecret CSV & Demo */}
       <div className="app-card rounded-3xl p-4">
         <button
           type="button"
