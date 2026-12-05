@@ -503,7 +503,7 @@ export function SettingsTab({
             <div className="app-elevated rounded-2xl p-3 space-y-2">
               <div className="flex items-center justify-between gap-3">
                 <span className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
-                  Отправлять данные в Telegram
+                  Отправлять данные Ване в Telegram
                 </span>
                 <button
                   type="button"
@@ -535,51 +535,8 @@ export function SettingsTab({
                 </button>
               </div>
               <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                Когда переключатель включён, твои записи за день (еда, шаги, тренировки, вес, замеры и самочувствие) отправляются в выбранный Telegram-чат. Выключить можно в любой момент.
+                Когда переключатель включён, твои записи за день (еда, шаги, тренировки, вес, замеры и самочувствие) отправляются Ване в Telegram. Выключить можно в любой момент.
               </p>
-            </div>
-
-            <div className="space-y-2">
-              <div>
-                <label className="mb-1 block text-xs" style={{ color: 'var(--text-secondary)' }}>
-                  Telegram Bot Token
-                </label>
-                <input
-                  type="password"
-                  placeholder="123456789:AA..."
-                  value={settings.telegramShare.botToken}
-                  onChange={(e) =>
-                    onUpdateSettings({
-                      telegramShare: {
-                        ...settings.telegramShare,
-                        botToken: e.target.value,
-                      },
-                    })
-                  }
-                  className="app-input w-full rounded-xl px-3 py-2"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs" style={{ color: 'var(--text-secondary)' }}>
-                  Telegram Chat ID
-                </label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  placeholder="Например, 123456789"
-                  value={settings.telegramShare.chatId}
-                  onChange={(e) =>
-                    onUpdateSettings({
-                      telegramShare: {
-                        ...settings.telegramShare,
-                        chatId: e.target.value,
-                      },
-                    })
-                  }
-                  className="app-input w-full rounded-xl px-3 py-2"
-                />
-              </div>
             </div>
 
             <div className="app-elevated flex items-center justify-between gap-3 rounded-2xl p-3">

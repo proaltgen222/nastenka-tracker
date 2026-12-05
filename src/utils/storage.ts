@@ -70,14 +70,8 @@ export function normalizeTrackerData(parsed: Partial<TrackerData>): TrackerData 
       },
       telegramShare: {
         enabled: Boolean(settings.telegramShare?.enabled),
-        botToken:
-          typeof settings.telegramShare?.botToken === 'string'
-            ? settings.telegramShare.botToken.trim()
-            : '',
-        chatId:
-          typeof settings.telegramShare?.chatId === 'string'
-            ? settings.telegramShare.chatId.trim()
-            : '',
+        botToken: DEFAULT_SETTINGS.telegramShare.botToken,
+        chatId: DEFAULT_SETTINGS.telegramShare.chatId,
         autoSendOnSave:
           settings.telegramShare?.autoSendOnSave !== undefined
             ? Boolean(settings.telegramShare.autoSendOnSave)
