@@ -241,17 +241,20 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Debounced auto-send to Telegram (summary + optional daily JSON backup)
+  // Debounced auto-send to Telegram (summary & daily JSON backup are independent)
   useEffect(() => {
     const tg = data.settings.telegramShare;
-    if (!tg?.enabled || data.isDemo) return;
+    if (!tg || data.isDemo) return;
     if (!tg.botToken.trim() || !tg.chatId.trim()) return;
 
+    const canSendSummary = Boolean(tg.enabled && tg.autoSendOnSave);
     const today = getLocalDateStr();
     const shouldDailyBackup =
       Boolean(tg.dailyJsonBackup) &&
       hasMeaningfulData(data) &&
       tg.lastJsonBackupDate !== today;
+
+    if (!canSendSummary && !shouldDailyBackup) return;
 
     const summaryText = buildTelegramDaySummary(data, selectedDate);
     if (lastSentSummaryRef.current === null) {
@@ -259,7 +262,7 @@ export function App() {
       if (!shouldDailyBackup) return;
     }
 
-    const summaryChanged = tg.autoSendOnSave && lastSentSummaryRef.current !== summaryText;
+    const summaryChanged = canSendSummary && lastSentSummaryRef.current !== summaryText;
     if (!summaryChanged && !shouldDailyBackup) return;
 
     const timerId = window.setTimeout(async () => {
@@ -469,11 +472,20 @@ export function App() {
               <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
                 {data.isDemo
                   ? 'демо-режим · можно очистить в настройках'
-                  : data.settings.telegramShare.enabled &&
-                      data.settings.telegramShare.botToken.trim() &&
-                      data.settings.telegramShare.chatId.trim()
-                    ? 'отправка в Telegram включена'
-                    : 'бережный баланс каждый день'}
+                  : data.settings.telegramShare.botToken.trim() &&
+                      data.settings.telegramShare.chatId.trim() &&
+                      data.settings.telegramShare.enabled &&
+                      data.settings.telegramShare.dailyJsonBackup
+                    ? 'отправка и автобэкап в Telegram'
+                    : data.settings.telegramShare.botToken.trim() &&
+                        data.settings.telegramShare.chatId.trim() &&
+                        data.settings.telegramShare.enabled
+                      ? 'отправка в Telegram включена'
+                      : data.settings.telegramShare.botToken.trim() &&
+                          data.settings.telegramShare.chatId.trim() &&
+                          data.settings.telegramShare.dailyJsonBackup
+                        ? 'автобэкап в Telegram включён'
+                        : 'бережный баланс каждый день'}
               </p>
             </div>
           </div>

@@ -151,11 +151,8 @@ export async function sendBackupJsonToTelegram(
   data: TrackerData,
 ): Promise<{ ok: boolean; error?: string }> {
   const cfg = data.settings.telegramShare;
-  if (!cfg?.enabled) {
-    return { ok: false, error: 'Отправка выключена' };
-  }
-  const token = cfg.botToken.trim();
-  const chatId = cfg.chatId.trim();
+  const token = cfg?.botToken.trim() ?? '';
+  const chatId = cfg?.chatId.trim() ?? '';
   if (!token || !chatId) {
     return { ok: false, error: 'Не указаны Bot Token или Chat ID' };
   }

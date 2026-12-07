@@ -815,76 +815,6 @@ export function SettingsTab({
               <Send className="h-3.5 w-3.5" />
               {sendingNow ? 'Отправляю...' : 'Отправить сводку за сегодня сейчас'}
             </button>
-
-            <div className="app-elevated flex items-center justify-between gap-3 rounded-2xl p-3">
-              <div>
-                <div className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
-                  Раз в день сохранять JSON-бэкап в Telegram
-                </div>
-                <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  На случай очистки кэша Safari в Telegram останется файл для восстановления
-                </div>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={Boolean(settings.telegramShare.dailyJsonBackup)}
-                onClick={() =>
-                  onUpdateSettings({
-                    telegramShare: {
-                      ...settings.telegramShare,
-                      dailyJsonBackup: !settings.telegramShare.dailyJsonBackup,
-                    },
-                  })
-                }
-                className="relative h-7 w-12 shrink-0 rounded-full transition-colors"
-                style={{
-                  backgroundColor: settings.telegramShare.dailyJsonBackup
-                    ? 'var(--accent-mint)'
-                    : 'var(--bg-input)',
-                }}
-              >
-                <span
-                  className="block h-5 w-5 rounded-full bg-white shadow transition-transform"
-                  style={{
-                    transform: settings.telegramShare.dailyJsonBackup
-                      ? 'translateX(24px)'
-                      : 'translateX(4px)',
-                  }}
-                />
-              </button>
-            </div>
-
-            <button
-              type="button"
-              disabled={
-                sendingBackup ||
-                !settings.telegramShare.enabled ||
-                !settings.telegramShare.botToken.trim() ||
-                !settings.telegramShare.chatId.trim()
-              }
-              onClick={async () => {
-                setSendingBackup(true);
-                const res = await sendBackupJsonToTelegram(data);
-                setSendingBackup(false);
-                if (res.ok) {
-                  onUpdateSettings({
-                    telegramShare: {
-                      ...settings.telegramShare,
-                      lastJsonBackupDate: getLocalDateStr(),
-                    },
-                  });
-                  showToast('Файл-бэкап (JSON) отправлен в Telegram');
-                } else {
-                  showToast(res.error ?? 'Не удалось отправить файл');
-                }
-              }}
-              className="app-elevated flex w-full items-center justify-center gap-2 rounded-2xl py-2.5 text-xs font-semibold transition active:scale-95 disabled:opacity-40"
-              style={{ color: 'var(--accent-mint)' }}
-            >
-              <Download className="h-3.5 w-3.5" />
-              {sendingBackup ? 'Отправляю файл...' : 'Отправить файл-бэкап (JSON) в Telegram'}
-            </button>
           </div>
         )}
       </div>
@@ -925,6 +855,81 @@ export function SettingsTab({
               <span>
                 <strong>Автосохранение включено:</strong> данные автоматически дублируются в резервную память (IndexedDB) на последние 14 дней.
               </span>
+            </div>
+
+            {/* Independent Telegram JSON Auto-Backup */}
+            <div className="app-elevated space-y-2.5 rounded-2xl p-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                    Автобэкап в Telegram (JSON)
+                  </div>
+                  <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    Раз в день сохраняет файл `.json` в Telegram-бот для восстановления, работает независимо от отправки сводок
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(settings.telegramShare.dailyJsonBackup)}
+                  onClick={() =>
+                    onUpdateSettings({
+                      telegramShare: {
+                        ...settings.telegramShare,
+                        dailyJsonBackup: !settings.telegramShare.dailyJsonBackup,
+                      },
+                    })
+                  }
+                  className="relative h-7 w-12 shrink-0 rounded-full transition-colors"
+                  style={{
+                    backgroundColor: settings.telegramShare.dailyJsonBackup
+                      ? 'var(--accent-mint)'
+                      : 'var(--bg-input)',
+                  }}
+                >
+                  <span
+                    className="block h-5 w-5 rounded-full bg-white shadow transition-transform"
+                    style={{
+                      transform: settings.telegramShare.dailyJsonBackup
+                        ? 'translateX(24px)'
+                        : 'translateX(4px)',
+                    }}
+                  />
+                </button>
+              </div>
+
+              <button
+                type="button"
+                disabled={
+                  sendingBackup ||
+                  !settings.telegramShare.botToken.trim() ||
+                  !settings.telegramShare.chatId.trim()
+                }
+                onClick={async () => {
+                  setSendingBackup(true);
+                  const res = await sendBackupJsonToTelegram(data);
+                  setSendingBackup(false);
+                  if (res.ok) {
+                    onUpdateSettings({
+                      telegramShare: {
+                        ...settings.telegramShare,
+                        lastJsonBackupDate: getLocalDateStr(),
+                      },
+                    });
+                    showToast('Файл-бэкап (JSON) отправлен в Telegram');
+                  } else {
+                    showToast(res.error ?? 'Не удалось отправить файл');
+                  }
+                }}
+                className="flex w-full items-center justify-center gap-2 rounded-xl py-2 text-xs font-semibold transition active:scale-95 disabled:opacity-40"
+                style={{
+                  backgroundColor: 'var(--bg-input)',
+                  color: 'var(--accent-mint)',
+                }}
+              >
+                <Download className="h-3.5 w-3.5" />
+                {sendingBackup ? 'Отправляю файл...' : 'Отправить файл-бэкап (JSON) в Telegram сейчас'}
+              </button>
             </div>
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
