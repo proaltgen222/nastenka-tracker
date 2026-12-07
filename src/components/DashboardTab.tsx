@@ -1,9 +1,10 @@
 import {
-  Bike,
   Check,
   ChevronDown,
   ChevronUp,
+  Droplet,
   Droplets,
+  Dumbbell,
   Footprints,
   Heart,
   Moon,
@@ -16,6 +17,7 @@ import { useState } from 'react';
 import { getGreetingForMoment } from '../data/personalMessages';
 import type { DailyLog, MoodType, TabId, TrackerData } from '../types/tracker';
 import {
+  getCycleStatusForDate,
   getDayCalories,
   getRollingAverageCalories,
   getWeekBikeCount,
@@ -26,6 +28,7 @@ interface DashboardTabProps {
   data: TrackerData;
   selectedDate: string;
   onUpdateDailyLog: (date: string, patch: Partial<DailyLog>) => void;
+  onSetPeriodStart: (date: string) => void;
   onNavigateTab: (tab: TabId, activitySubTab?: 'steps' | 'bike') => void;
   onOpenLoveNote: () => void;
   forceExpandCheckin?: boolean;
@@ -36,6 +39,13 @@ const MOOD_OPTIONS: { id: MoodType; label: string; emoji: string }[] = [
   { id: 'happy', label: 'радостно', emoji: '✨' },
   { id: 'tired', label: 'устала', emoji: '🫧' },
   { id: 'anxious', label: 'тревожно', emoji: '🫂' },
+];
+
+const WATER_QUICK_BUTTONS = [
+  { label: '½ кружки', sub: '+125', ml: 125 },
+  { label: 'Кружка', sub: '+250', ml: 250 },
+  { label: '½ бутылки', sub: '+250', ml: 250 },
+  { label: 'Бутылка', sub: '+500', ml: 500 },
 ];
 
 function parseDecimalInput(raw: string): number | undefined {
@@ -49,6 +59,7 @@ export function DashboardTab({
   data,
   selectedDate,
   onUpdateDailyLog,
+  onSetPeriodStart,
   onNavigateTab,
   onOpenLoveNote,
   forceExpandCheckin = false,
@@ -69,17 +80,22 @@ export function DashboardTab({
   const greeting = getGreetingForMoment(personalization.herNames, selectedDate, hour);
 
   const weightSummary = getWeeklyWeightSummary(data.dailyLogs, selectedDate);
-  const { calories } = getDayCalories(data.foodEntries, selectedDate);
+  const { calories, protein, fat, carbs } = getDayCalories(data.foodEntries, selectedDate);
   const { avg: avgCalories7d } = getRollingAverageCalories(data.foodEntries, selectedDate, 7);
-  const weekBikeCount = getWeekBikeCount(data.bikeWorkouts, selectedDate);
+  const weekWorkoutsCount = getWeekBikeCount(data.bikeWorkouts, selectedDate);
 
   const steps = log.steps ?? 0;
   const stepsPct = Math.min(100, Math.round((steps / settings.stepGoal) * 100));
+
+  const waterMl = log.waterMl ?? 0;
+  const waterGoalMl = settings.waterGoalMl || 1800;
+  const waterPct = Math.min(100, Math.round((waterMl / waterGoalMl) * 100));
 
   const isTastyDay = Boolean(log.tastyDay);
   const caloriePct = Math.min(100, Math.round((calories / settings.calorieGoal) * 100));
   const isOverCalorieGoal = !isTastyDay && calories > settings.calorieGoal;
 
+  const cycleStatus = getCycleStatusForDate(selectedDate, log, settings.cycle);
   const isCheckinExpanded = forceExpandCheckin || checkinOpen;
 
   const handleSaveWeight = (e?: React.FormEvent) => {
@@ -94,6 +110,10 @@ export function DashboardTab({
   const handleAddSteps = (e: React.MouseEvent, delta: number) => {
     e.stopPropagation();
     onUpdateDailyLog(selectedDate, { steps: Math.max(0, steps + delta) });
+  };
+
+  const handleAddWater = (deltaMl: number) => {
+    onUpdateDailyLog(selectedDate, { waterMl: Math.max(0, waterMl + deltaMl) });
   };
 
   const handleSaveSleep = (rawVal: string) => {
@@ -113,7 +133,9 @@ export function DashboardTab({
     const m = MOOD_OPTIONS.find((item) => item.id === log.mood);
     if (m) checkinSummaryParts.push(`${m.emoji} ${m.label}`);
   }
-  if (log.cycleDay) checkinSummaryParts.push('цикл');
+  if (cycleStatus.label) checkinSummaryParts.push(cycleStatus.label);
+
+  const hasMacros = protein > 0 || fat > 0 || carbs > 0;
 
   return (
     <div className="space-y-3.5">
@@ -123,7 +145,7 @@ export function DashboardTab({
         onClick={onOpenLoveNote}
         className="app-card flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition active:scale-[0.99]"
       >
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex min-w-0 items-center gap-2">
           <Sparkles className="h-4 w-4 shrink-0" style={{ color: 'var(--accent-peach)' }} />
           <span className="truncate text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
             {greeting}
@@ -179,7 +201,7 @@ export function DashboardTab({
           </div>
         </button>
 
-        {/* 2. Food (Calories) */}
+        {/* 2. Food (Calories & Macros — completely hidden on Tasty Day) */}
         <button
           type="button"
           onClick={() => onNavigateTab('food')}
@@ -208,19 +230,26 @@ export function DashboardTab({
             )}
           </div>
 
-          <div className="mt-2.5 space-y-1.5">
-            <div className="flex items-baseline gap-1">
-              <span className="text-xl font-bold" style={{ color: 'var(--text-primary)' }}>
-                {calories}
-              </span>
-              {!isTastyDay && (
+          {isTastyDay ? (
+            <div className="mt-2.5 space-y-1">
+              <div className="text-sm font-semibold" style={{ color: 'var(--accent-peach)' }}>
+                Вкусный день 🧁
+              </div>
+              <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                отдыхаем от цифр
+              </div>
+            </div>
+          ) : (
+            <div className="mt-2.5 space-y-1.5">
+              <div className="flex items-baseline gap-1">
+                <span className="text-xl font-bold" style={{ color: 'var(--text-primary)' }}>
+                  {calories}
+                </span>
                 <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
                   / {settings.calorieGoal}
                 </span>
-              )}
-            </div>
+              </div>
 
-            {!isTastyDay ? (
               <div
                 className="h-1.5 w-full overflow-hidden rounded-full"
                 style={{ backgroundColor: 'var(--bg-elevated)' }}
@@ -235,18 +264,16 @@ export function DashboardTab({
                   }}
                 />
               </div>
-            ) : (
-              <div className="text-[11px]" style={{ color: 'var(--accent-peach)' }}>
-                без подсчёта лимита
-              </div>
-            )}
 
-            {avgCalories7d !== null && (
-              <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                среднее 7 дн: {avgCalories7d}
+              <div className="truncate text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                {hasMacros
+                  ? `Б ${protein} · Ж ${fat} · У ${carbs}`
+                  : avgCalories7d !== null
+                    ? `ср. 7 дн: ${avgCalories7d}`
+                    : 'нажми, чтобы записать'}
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </button>
 
         {/* 3. Steps */}
@@ -301,7 +328,7 @@ export function DashboardTab({
           </div>
         </div>
 
-        {/* 4. Bike */}
+        {/* 4. Workouts */}
         <button
           type="button"
           onClick={() => onNavigateTab('activity', 'bike')}
@@ -309,9 +336,9 @@ export function DashboardTab({
         >
           <div className="flex items-center justify-between gap-1">
             <div className="flex items-center gap-1.5">
-              <Bike className="h-4 w-4" style={{ color: 'var(--accent-lavender)' }} />
+              <Dumbbell className="h-4 w-4" style={{ color: 'var(--accent-lavender)' }} />
               <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                Велик
+                Тренировки
               </span>
             </div>
             <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
@@ -322,7 +349,7 @@ export function DashboardTab({
           <div className="mt-2.5 space-y-2">
             <div className="flex items-baseline gap-1">
               <span className="text-xl font-bold" style={{ color: 'var(--text-primary)' }}>
-                {weekBikeCount}
+                {weekWorkoutsCount}
               </span>
               <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
                 / {settings.bikeWorkoutsGoal}
@@ -336,14 +363,14 @@ export function DashboardTab({
                   className="h-2 flex-1 rounded-full transition-all"
                   style={{
                     backgroundColor:
-                      idx < weekBikeCount ? 'var(--accent-lavender)' : 'var(--bg-elevated)',
+                      idx < weekWorkoutsCount ? 'var(--accent-lavender)' : 'var(--bg-elevated)',
                   }}
                 />
               ))}
             </div>
 
             <div className="text-[10px]" style={{ color: 'var(--accent-lavender)' }}>
-              открыть таймер →
+              записать тренировочку →
             </div>
           </div>
         </button>
@@ -386,14 +413,75 @@ export function DashboardTab({
         </form>
       )}
 
-      {/* Collapsible Wellness Check-in */}
+      {/* Compact Water Card */}
+      <div className="app-card rounded-3xl p-4 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Droplet className="h-4 w-4" style={{ color: 'var(--accent-mint)' }} />
+            <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+              Вода
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+              {waterMl} / {waterGoalMl} мл
+            </span>
+            {waterMl > 0 && (
+              <button
+                type="button"
+                onClick={() => handleAddWater(-125)}
+                className="rounded-lg px-2 py-0.5 text-[11px]"
+                style={{
+                  backgroundColor: 'var(--bg-elevated)',
+                  color: 'var(--text-muted)',
+                }}
+              >
+                -125
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div
+          className="h-2 w-full overflow-hidden rounded-full"
+          style={{ backgroundColor: 'var(--bg-elevated)' }}
+        >
+          <div
+            className="h-full rounded-full transition-all duration-500"
+            style={{
+              width: `${waterPct}%`,
+              backgroundColor: 'var(--accent-mint)',
+            }}
+          />
+        </div>
+
+        <div className="grid grid-cols-4 gap-1.5">
+          {WATER_QUICK_BUTTONS.map((btn) => (
+            <button
+              key={btn.label}
+              type="button"
+              onClick={() => handleAddWater(btn.ml)}
+              className="app-elevated flex flex-col items-center rounded-xl py-1.5 text-center transition active:scale-95"
+            >
+              <span className="text-[11px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                {btn.label}
+              </span>
+              <span className="text-[10px]" style={{ color: 'var(--accent-mint)' }}>
+                {btn.sub}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Collapsible Wellness & Cycle Check-in */}
       <div data-tour="tour-checkin" className="app-card rounded-3xl p-4">
         <button
           type="button"
           onClick={() => setCheckinOpen((v) => !v)}
           className="flex w-full items-center justify-between gap-2 text-left"
         >
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex min-w-0 items-center gap-2.5">
             <div
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
               style={{
@@ -422,7 +510,10 @@ export function DashboardTab({
         </button>
 
         {isCheckinExpanded && (
-          <div className="animate-tab-enter mt-4 space-y-4 border-t pt-4" style={{ borderColor: 'var(--border-subtle)' }}>
+          <div
+            className="animate-tab-enter mt-4 space-y-4 border-t pt-4"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
             {/* Sleep + Energy */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
@@ -548,34 +639,85 @@ export function DashboardTab({
               )}
             </div>
 
-            {/* Cycle / PMS Toggle */}
-            <div className="app-elevated rounded-2xl p-3">
-              <div className="flex items-center justify-between gap-3">
+            {/* Cycle / PMS selector + quick period start */}
+            <div className="app-elevated space-y-2.5 rounded-2xl p-3">
+              <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Droplets className="h-4 w-4 shrink-0" style={{ color: 'var(--accent-peach)' }} />
                   <span className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
-                    День цикла / ПМС
+                    Цикл и ПМС
                   </span>
                 </div>
+                {cycleStatus.dayInCycle && (
+                  <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    {cycleStatus.dayInCycle}-й день цикла
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { id: 'none', label: 'Нет' },
+                    { id: 'pms', label: 'ПМС' },
+                    { id: 'period', label: 'Месячные' },
+                  ] as const
+                ).map((opt) => {
+                  const active = cycleStatus.phase === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        onUpdateDailyLog(selectedDate, {
+                          cyclePhase: opt.id,
+                          cycleDay: opt.id !== 'none',
+                        })
+                      }
+                      className="rounded-xl py-1.5 text-xs font-medium transition active:scale-95"
+                      style={{
+                        backgroundColor: active
+                          ? 'var(--accent-peach-soft)'
+                          : 'var(--bg-input)',
+                        color: active ? 'var(--accent-peach)' : 'var(--text-secondary)',
+                        border: active
+                          ? '1px solid var(--accent-peach)'
+                          : '1px solid transparent',
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                 <button
                   type="button"
-                  role="switch"
-                  aria-checked={Boolean(log.cycleDay)}
-                  onClick={() => onUpdateDailyLog(selectedDate, { cycleDay: !log.cycleDay })}
-                  className="relative h-7 w-12 rounded-full transition-colors"
-                  style={{
-                    backgroundColor: log.cycleDay ? 'var(--accent-peach)' : 'var(--bg-input)',
+                  onClick={() => {
+                    onSetPeriodStart(selectedDate);
+                    onUpdateDailyLog(selectedDate, {
+                      cyclePhase: 'period',
+                      cycleDay: true,
+                    });
                   }}
+                  className="text-[11px] font-medium underline-offset-2 hover:underline"
+                  style={{ color: 'var(--accent-lavender)' }}
                 >
-                  <span
-                    className="block h-5 w-5 rounded-full bg-white shadow transition-transform"
-                    style={{
-                      transform: log.cycleDay ? 'translateX(24px)' : 'translateX(4px)',
-                    }}
-                  />
+                  Начались месячные в этот день
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('settings')}
+                  className="text-[11px]"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  Настроить дни →
                 </button>
               </div>
-              <p className="mt-1.5 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+
+              <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
                 В эти дни задержка воды на 1–2 кг — абсолютная норма.
               </p>
             </div>

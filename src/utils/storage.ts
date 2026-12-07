@@ -34,9 +34,9 @@ export function normalizeTrackerData(parsed: Partial<TrackerData>): TrackerData 
       ? personalization.customNotes.map((s) => String(s).trim()).filter(Boolean)
       : [...DEFAULT_PERSONALIZATION.customNotes];
 
-  // Migrate v1 -> v2: append new default love notes without duplicating or losing custom ones
+  // Migrate v1/v2 -> v3: append new default love notes without duplicating or losing custom ones
   const mergedNotes = [...existingNotes];
-  if ((parsed.version ?? 1) < 2) {
+  if ((parsed.version ?? 1) < 3) {
     const seen = new Set(existingNotes.map((n) => n.toLowerCase()));
     for (const note of DEFAULT_LOVE_NOTES) {
       if (!seen.has(note.toLowerCase())) {
@@ -46,11 +46,20 @@ export function normalizeTrackerData(parsed: Partial<TrackerData>): TrackerData 
     }
   }
 
+  const rawCycle = settings.cycle;
+  const lastPeriodStart =
+    typeof rawCycle?.lastPeriodStart === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(rawCycle.lastPeriodStart)
+      ? rawCycle.lastPeriodStart
+      : undefined;
+
   return {
-    version: 2,
+    version: 3,
     settings: {
       calorieGoal: Number(settings.calorieGoal) > 0 ? Number(settings.calorieGoal) : DEFAULT_SETTINGS.calorieGoal,
       stepGoal: Number(settings.stepGoal) > 0 ? Number(settings.stepGoal) : DEFAULT_SETTINGS.stepGoal,
+      waterGoalMl:
+        Number(settings.waterGoalMl) > 0 ? Number(settings.waterGoalMl) : DEFAULT_SETTINGS.waterGoalMl,
       bikeWorkoutsGoal:
         Number(settings.bikeWorkoutsGoal) > 0
           ? Number(settings.bikeWorkoutsGoal)
@@ -80,6 +89,21 @@ export function normalizeTrackerData(parsed: Partial<TrackerData>): TrackerData 
           typeof settings.telegramShare?.lastSentAt === 'number'
             ? settings.telegramShare.lastSentAt
             : undefined,
+      },
+      cycle: {
+        lastPeriodStart,
+        cycleLength:
+          Number(rawCycle?.cycleLength) >= 18 && Number(rawCycle?.cycleLength) <= 45
+            ? Number(rawCycle.cycleLength)
+            : DEFAULT_SETTINGS.cycle.cycleLength,
+        periodLength:
+          Number(rawCycle?.periodLength) >= 2 && Number(rawCycle?.periodLength) <= 12
+            ? Number(rawCycle.periodLength)
+            : DEFAULT_SETTINGS.cycle.periodLength,
+        pmsDaysBefore:
+          Number(rawCycle?.pmsDaysBefore) >= 1 && Number(rawCycle?.pmsDaysBefore) <= 14
+            ? Number(rawCycle.pmsDaysBefore)
+            : DEFAULT_SETTINGS.cycle.pmsDaysBefore,
       },
     },
     dailyLogs: parsed.dailyLogs && typeof parsed.dailyLogs === 'object' ? parsed.dailyLogs : base.dailyLogs,

@@ -1,4 +1,4 @@
-import type { BikeWorkout, DailyLog, FoodEntry } from '../types/tracker';
+import type { BikeWorkout, CycleSettings, DailyLog, FoodEntry } from '../types/tracker';
 
 export function getLocalDateStr(date: Date = new Date()): string {
   const y = date.getFullYear();
@@ -100,17 +100,92 @@ export function getWeeklyWeightSummary(
 export function getDayCalories(foodEntries: FoodEntry[], dateStr: string): {
   calories: number;
   protein: number;
+  fat: number;
+  carbs: number;
 } {
-  return foodEntries.reduce(
+  const totals = foodEntries.reduce(
     (acc, entry) => {
       if (entry.date !== dateStr) return acc;
       return {
         calories: acc.calories + entry.calories,
         protein: acc.protein + (entry.protein ?? 0),
+        fat: acc.fat + (entry.fat ?? 0),
+        carbs: acc.carbs + (entry.carbs ?? 0),
       };
     },
-    { calories: 0, protein: 0 },
+    { calories: 0, protein: 0, fat: 0, carbs: 0 },
   );
+  return {
+    calories: Math.round(totals.calories),
+    protein: Math.round(totals.protein),
+    fat: Math.round(totals.fat),
+    carbs: Math.round(totals.carbs),
+  };
+}
+
+export interface CycleDayStatus {
+  phase: 'none' | 'pms' | 'period';
+  isManual: boolean;
+  dayInCycle?: number;
+  daysUntilPeriod?: number;
+  label?: string;
+}
+
+export function getCycleStatusForDate(
+  dateStr: string,
+  log: DailyLog | undefined,
+  cycle: CycleSettings,
+): CycleDayStatus {
+  if (log?.cyclePhase === 'none') {
+    return { phase: 'none', isManual: true };
+  }
+  if (log?.cyclePhase === 'period') {
+    return { phase: 'period', isManual: true, label: 'Месячные (отмечено)' };
+  }
+  if (log?.cyclePhase === 'pms') {
+    return { phase: 'pms', isManual: true, label: 'ПМС (отмечено)' };
+  }
+  if (log?.cycleDay) {
+    return { phase: 'pms', isManual: true, label: 'День цикла / ПМС' };
+  }
+
+  if (!cycle.lastPeriodStart) {
+    return { phase: 'none', isManual: false };
+  }
+
+  const [y1, m1, d1] = cycle.lastPeriodStart.split('-').map(Number);
+  const [y2, m2, d2] = dateStr.split('-').map(Number);
+  const startUtc = Date.UTC(y1, m1 - 1, d1);
+  const targetUtc = Date.UTC(y2, m2 - 1, d2);
+  const diffDays = Math.round((targetUtc - startUtc) / 86400000);
+  const len = Math.max(18, cycle.cycleLength || 28);
+  const dayInCycle = (((diffDays % len) + len) % len) + 1;
+
+  if (dayInCycle <= cycle.periodLength) {
+    return {
+      phase: 'period',
+      isManual: false,
+      dayInCycle,
+      label: `Месячные · день ${dayInCycle}`,
+    };
+  }
+
+  if (dayInCycle > len - cycle.pmsDaysBefore) {
+    const daysUntilPeriod = len - dayInCycle + 1;
+    return {
+      phase: 'pms',
+      isManual: false,
+      dayInCycle,
+      daysUntilPeriod,
+      label: `ПМС · до цикла ${daysUntilPeriod} дн.`,
+    };
+  }
+
+  return {
+    phase: 'none',
+    isManual: false,
+    dayInCycle,
+  };
 }
 
 export function getRollingAverageCalories(

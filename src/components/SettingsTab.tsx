@@ -2,7 +2,9 @@ import {
   ChevronDown,
   ChevronUp,
   Compass,
+  Copy,
   Download,
+  Droplets,
   FileSpreadsheet,
   Heart,
   HelpCircle,
@@ -58,6 +60,7 @@ export function SettingsTab({
 
   // Clean collapsed-by-default accordions
   const [openPersonal, setOpenPersonal] = useState(false);
+  const [openCycle, setOpenCycle] = useState(false);
   const [openShare, setOpenShare] = useState(false);
   const [openBackup, setOpenBackup] = useState(false);
   const [openHelp, setOpenHelp] = useState(false);
@@ -147,19 +150,30 @@ export function SettingsTab({
   };
 
   const handleImportFatSecretCsv = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
     try {
-      const text = await file.text();
-      const result = parseFatSecretCsv(text, data.foodEntries);
-      if (result.entries.length > 0) {
-        onImportFoodEntries(result.entries);
+      let runningExisting = [...data.foodEntries];
+      const allNew: FoodEntry[] = [];
+      let totalSkipped = 0;
+
+      for (const file of Array.from(files)) {
+        const text = await file.text();
+        const result = parseFatSecretCsv(text, runningExisting);
+        allNew.push(...result.entries);
+        runningExisting = [...runningExisting, ...result.entries];
+        totalSkipped += result.skippedDuplicates;
+      }
+
+      if (allNew.length > 0) {
+        onImportFoodEntries(allNew);
+        const daysCount = new Set(allNew.map((item) => item.date)).size;
         showToast(
-          `FatSecret CSV: добавлено ${result.entries.length} зап. за ${result.daysCount} дн.` +
-            (result.skippedDuplicates > 0 ? ` (пропущено дублей: ${result.skippedDuplicates})` : ''),
+          `FatSecret CSV: добавлено ${allNew.length} зап. за ${daysCount} дн.` +
+            (totalSkipped > 0 ? ` (дублей: ${totalSkipped})` : ''),
         );
-      } else if (result.skippedDuplicates > 0) {
-        showToast('Все записи из этого CSV уже есть в дневнике');
+      } else if (totalSkipped > 0) {
+        showToast('Все записи из выбранных CSV уже есть в дневнике');
       } else {
         showToast('Не удалось найти калории в CSV — проверь формат экспорта FatSecret');
       }
@@ -234,7 +248,7 @@ export function SettingsTab({
           Ориентиры
         </h2>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <label className="mb-1 block text-xs" style={{ color: 'var(--text-secondary)' }}>
               Калории / день
@@ -249,6 +263,44 @@ export function SettingsTab({
               }}
               className="app-input w-full rounded-xl px-3 py-2"
             />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs" style={{ color: 'var(--text-secondary)' }}>
+              Вода / день (мл)
+            </label>
+            <div className="flex gap-1.5">
+              <input
+                type="text"
+                inputMode="numeric"
+                value={settings.waterGoalMl}
+                onChange={(e) => {
+                  const v = parseInt(e.target.value.replace(/\D/g, ''), 10);
+                  if (!Number.isNaN(v) && v > 0) onUpdateSettings({ waterGoalMl: v });
+                }}
+                className="app-input w-full rounded-xl px-3 py-2"
+              />
+              {[1500, 1800, 2000].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => onUpdateSettings({ waterGoalMl: preset })}
+                  className="rounded-xl px-2 text-xs font-medium"
+                  style={{
+                    backgroundColor:
+                      settings.waterGoalMl === preset
+                        ? 'var(--accent-mint-soft)'
+                        : 'var(--bg-elevated)',
+                    color:
+                      settings.waterGoalMl === preset
+                        ? 'var(--accent-mint)'
+                        : 'var(--text-muted)',
+                  }}
+                >
+                  {(preset / 1000).toFixed(1)}л
+                </button>
+              ))}
+            </div>
           </div>
 
           <div>
@@ -291,7 +343,7 @@ export function SettingsTab({
 
           <div>
             <label className="mb-1 block text-xs" style={{ color: 'var(--text-secondary)' }}>
-              Велик / неделя
+              Тренировки / неделя
             </label>
             <input
               type="text"
@@ -458,6 +510,133 @@ export function SettingsTab({
                 </div>
               ))}
             </div>
+          </div>
+        )}
+      </div>
+
+      {/* Accordion: Cycle & PMS settings */}
+      <div className="app-card rounded-3xl p-4">
+        <button
+          type="button"
+          onClick={() => setOpenCycle((v) => !v)}
+          className="flex w-full items-center justify-between gap-2 text-left"
+        >
+          <div className="flex items-center gap-2.5">
+            <Droplets className="h-4 w-4" style={{ color: 'var(--accent-peach)' }} />
+            <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+              Цикл и дни ПМС
+            </span>
+          </div>
+          {openCycle ? (
+            <ChevronUp className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />
+          ) : (
+            <ChevronDown className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />
+          )}
+        </button>
+
+        {openCycle && (
+          <div
+            className="animate-tab-enter mt-3.5 space-y-3 border-t pt-3.5"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            <div>
+              <label className="mb-1 block text-xs" style={{ color: 'var(--text-secondary)' }}>
+                Начало последних месячных
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="date"
+                  value={settings.cycle.lastPeriodStart ?? ''}
+                  onChange={(e) =>
+                    onUpdateSettings({
+                      cycle: {
+                        ...settings.cycle,
+                        lastPeriodStart: e.target.value || undefined,
+                      },
+                    })
+                  }
+                  className="app-input flex-1 rounded-xl px-3 py-2"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateSettings({
+                      cycle: {
+                        ...settings.cycle,
+                        lastPeriodStart: getLocalDateStr(),
+                      },
+                    })
+                  }
+                  className="rounded-xl px-3 py-2 text-xs font-medium"
+                  style={{
+                    backgroundColor: 'var(--accent-peach-soft)',
+                    color: 'var(--accent-peach)',
+                  }}
+                >
+                  Сегодня
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="mb-1 block text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                  Цикл (дн)
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={settings.cycle.cycleLength}
+                  onChange={(e) => {
+                    const v = parseInt(e.target.value.replace(/\D/g, ''), 10);
+                    if (!Number.isNaN(v) && v >= 18 && v <= 45) {
+                      onUpdateSettings({ cycle: { ...settings.cycle, cycleLength: v } });
+                    }
+                  }}
+                  className="app-input w-full rounded-xl px-2.5 py-2 text-center"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                  Месячные (дн)
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={settings.cycle.periodLength}
+                  onChange={(e) => {
+                    const v = parseInt(e.target.value.replace(/\D/g, ''), 10);
+                    if (!Number.isNaN(v) && v >= 2 && v <= 12) {
+                      onUpdateSettings({ cycle: { ...settings.cycle, periodLength: v } });
+                    }
+                  }}
+                  className="app-input w-full rounded-xl px-2.5 py-2 text-center"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                  ПМС за (дн)
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={settings.cycle.pmsDaysBefore}
+                  onChange={(e) => {
+                    const v = parseInt(e.target.value.replace(/\D/g, ''), 10);
+                    if (!Number.isNaN(v) && v >= 1 && v <= 14) {
+                      onUpdateSettings({ cycle: { ...settings.cycle, pmsDaysBefore: v } });
+                    }
+                  }}
+                  className="app-input w-full rounded-xl px-2.5 py-2 text-center"
+                />
+              </div>
+            </div>
+
+            <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              По этим параметрам приложение само подскажет дни ПМС и месячных на главной (при желании любой день можно поправить вручную).
+            </p>
           </div>
         )}
       </div>
@@ -690,6 +869,7 @@ export function SettingsTab({
             <input
               ref={csvInputRef}
               type="file"
+              multiple
               accept=".csv,text/csv"
               onChange={handleImportFatSecretCsv}
               className="hidden"
@@ -814,6 +994,42 @@ export function SettingsTab({
               <span>
                 Данные хранятся локально в Safari. Раз в пару недель делай JSON-бэкап выше.
               </span>
+            </div>
+
+            {/* Apple Health / Shortcuts sync guide */}
+            <div className="app-elevated space-y-2 rounded-2xl p-3">
+              <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                Синхронизация с iPhone «Здоровье» и FatSecret
+              </div>
+              <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                Safari не даёт сайтам прямой доступ к Apple Health, но можно настроить быструю команду в приложении <strong style={{ color: 'var(--text-primary)' }}>«Команды» (Shortcuts)</strong> на iPhone:
+              </p>
+              <ol className="list-decimal space-y-1 pl-4 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                <li>В FatSecret включи синхронизацию с приложением «Здоровье».</li>
+                <li>В «Командах» получи шаги/вес/калории из «Здоровья» и открой URL сайта с параметрами.</li>
+                <li>Либо просто загружай CSV-экспорт из FatSecret во вкладке «Еда → FatSecret».</li>
+              </ol>
+              <button
+                type="button"
+                onClick={async () => {
+                  const template =
+                    'https://proaltgen222.github.io/nastenka-tracker/?sync=1&steps=0&weight=0&kcal=0&p=0&f=0&c=0';
+                  try {
+                    await navigator.clipboard.writeText(template);
+                    showToast('Шаблон ссылки для Команд скопирован');
+                  } catch {
+                    showToast(template);
+                  }
+                }}
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-medium transition active:scale-95"
+                style={{
+                  backgroundColor: 'var(--bg-input)',
+                  color: 'var(--accent-lavender)',
+                }}
+              >
+                <Copy className="h-3.5 w-3.5" />
+                Скопировать шаблон ссылки для Команд
+              </button>
             </div>
 
             <div className="space-y-2 pt-1">

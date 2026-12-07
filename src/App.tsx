@@ -36,6 +36,7 @@ import type {
   TrackerSettings,
 } from './types/tracker';
 import { getLocalDateStr } from './utils/dateAndStats';
+import { applyHealthSyncFromSearch } from './utils/healthSync';
 import { loadTrackerData, saveTrackerData } from './utils/storage';
 import { buildTelegramDaySummary, sendSummaryToTelegram } from './utils/telegramShare';
 
@@ -51,14 +52,37 @@ const TUTORIAL_KEY = 'carely_tutorial_seen_v1';
 const MORNING_KEY = 'carely_last_morning_msk_v1';
 const TOUR_KEY = 'carely_tour_seen_v1';
 
+function getInitialAppState(): { data: TrackerData; syncNotice: string | null } {
+  const baseData = loadTrackerData();
+  if (typeof window !== 'undefined' && window.location.search) {
+    const syncRes = applyHealthSyncFromSearch(baseData, window.location.search);
+    if (syncRes) {
+      saveTrackerData(syncRes.nextData);
+      return {
+        data: syncRes.nextData,
+        syncNotice: `Синхронизация с iPhone (${syncRes.targetDate}): ${syncRes.updatedItems.join(', ')}`,
+      };
+    }
+  }
+  return { data: baseData, syncNotice: null };
+}
+
 export function App() {
-  const [data, setData] = useState<TrackerData>(() => loadTrackerData());
+  const [initialState] = useState(getInitialAppState);
+  const [data, setData] = useState<TrackerData>(initialState.data);
+  const [syncNotice, setSyncNotice] = useState<string | null>(initialState.syncNotice);
   const [activeTab, setActiveTab] = useState<TabId>('today');
   const [activitySubTab, setActivitySubTab] = useState<'steps' | 'bike'>('steps');
   const [selectedDate, setSelectedDate] = useState<string>(() => getLocalDateStr());
   const [loveModalOpen, setLoveModalOpen] = useState(false);
   const [tourStep, setTourStep] = useState<number | null>(null);
   const lastSentSummaryRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (syncNotice && typeof window !== 'undefined' && window.location.search) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, [syncNotice]);
 
   const [mskInfo, setMskInfo] = useState(() => getMskDateAndHour());
   const [tutorialOpen, setTutorialOpen] = useState(() => {
@@ -415,6 +439,25 @@ export function App() {
 
       {/* Main Content */}
       <main className="mx-auto w-full max-w-2xl flex-1 px-4 pt-4 pb-28">
+        {syncNotice && (
+          <div
+            className="animate-tab-enter app-card mb-3 flex items-center justify-between gap-2 rounded-2xl px-4 py-2.5 text-xs font-medium"
+            style={{
+              backgroundColor: 'var(--accent-mint-soft)',
+              color: 'var(--accent-mint)',
+            }}
+          >
+            <span>{syncNotice}</span>
+            <button
+              type="button"
+              onClick={() => setSyncNotice(null)}
+              className="shrink-0 font-bold"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
         {showDateNavigator && (
           <div className="mb-4">
             <DateNavigator
@@ -431,6 +474,14 @@ export function App() {
               data={data}
               selectedDate={selectedDate}
               onUpdateDailyLog={updateDailyLog}
+              onSetPeriodStart={(dateStr) =>
+                updateSettings({
+                  cycle: {
+                    ...data.settings.cycle,
+                    lastPeriodStart: dateStr,
+                  },
+                })
+              }
               onNavigateTab={handleNavigateTab}
               onOpenLoveNote={() => setLoveModalOpen(true)}
               forceExpandCheckin={tourStep === 1}

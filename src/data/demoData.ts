@@ -13,6 +13,7 @@ import { DEFAULT_PERSONALIZATION } from './personalMessages';
 export const DEFAULT_SETTINGS: TrackerSettings = {
   calorieGoal: 1350,
   stepGoal: 8000,
+  waterGoalMl: 1800,
   bikeWorkoutsGoal: 3,
   theme: 'dark',
   showTodayWeightOnHome: false,
@@ -23,6 +24,11 @@ export const DEFAULT_SETTINGS: TrackerSettings = {
     chatId: '1059985056',
     autoSendOnSave: true,
   },
+  cycle: {
+    cycleLength: 28,
+    periodLength: 5,
+    pmsDaysBefore: 5,
+  },
 };
 
 export const DEFAULT_TEMPLATES: FoodTemplate[] = [
@@ -31,6 +37,8 @@ export const DEFAULT_TEMPLATES: FoodTemplate[] = [
     name: 'овсянка на воде с маслом',
     calories: 280,
     protein: 8,
+    fat: 9,
+    carbs: 42,
     category: 'breakfast',
   },
   {
@@ -38,6 +46,8 @@ export const DEFAULT_TEMPLATES: FoodTemplate[] = [
     name: 'омлет из 2 яиц с помидором',
     calories: 240,
     protein: 15,
+    fat: 16,
+    carbs: 6,
     category: 'breakfast',
   },
   {
@@ -45,6 +55,8 @@ export const DEFAULT_TEMPLATES: FoodTemplate[] = [
     name: 'куриная грудка с гречкой',
     calories: 410,
     protein: 34,
+    fat: 8,
+    carbs: 48,
     category: 'lunch',
   },
   {
@@ -52,13 +64,15 @@ export const DEFAULT_TEMPLATES: FoodTemplate[] = [
     name: 'греческий йогурт с ягодами',
     calories: 165,
     protein: 12,
+    fat: 4,
+    carbs: 18,
     category: 'snack',
   },
 ];
 
 export function createEmptyTrackerData(): TrackerData {
   return {
-    version: 2,
+    version: 3,
     settings: {
       ...DEFAULT_SETTINGS,
       personalization: {
@@ -129,10 +143,11 @@ export function createDemoTrackerData(currentSettings?: TrackerSettings): Tracke
       date,
       weight: weightSamples[i],
       steps: stepSamples[i],
+      waterMl: 1250 + (i % 4) * 250,
       sleepHours: sleepSamples[i],
       energy: energySamples[i],
       mood: moods[i % moods.length],
-      cycleDay: isCycle,
+      cyclePhase: isCycle ? 'pms' : 'none',
       tastyDay: isTasty,
     };
 
@@ -145,6 +160,8 @@ export function createDemoTrackerData(currentSettings?: TrackerSettings): Tracke
         name: i % 2 === 0 ? 'овсянка на воде + 1 ч.л. масла' : 'сырники домашние со сметаной',
         calories: i % 2 === 0 ? 310 : 360,
         protein: i % 2 === 0 ? 9 : 18,
+        fat: i % 2 === 0 ? 10 : 14,
+        carbs: i % 2 === 0 ? 45 : 38,
         createdAt: baseTime,
       },
       {
@@ -154,6 +171,8 @@ export function createDemoTrackerData(currentSettings?: TrackerSettings): Tracke
         name: i % 2 === 0 ? 'суп с курицей и кусочек хлеба' : 'индейка с гречкой и салатом',
         calories: i % 2 === 0 ? 440 : 460,
         protein: i % 2 === 0 ? 28 : 34,
+        fat: i % 2 === 0 ? 12 : 10,
+        carbs: i % 2 === 0 ? 48 : 54,
         createdAt: baseTime + 4 * 3600 * 1000,
       },
       {
@@ -163,6 +182,8 @@ export function createDemoTrackerData(currentSettings?: TrackerSettings): Tracke
         name: 'овощное рагу с рыбой (+1 ч.л. масла)',
         calories: 385,
         protein: 26,
+        fat: 14,
+        carbs: 34,
         createdAt: baseTime + 9 * 3600 * 1000,
       },
       {
@@ -172,18 +193,21 @@ export function createDemoTrackerData(currentSettings?: TrackerSettings): Tracke
         name: isTasty ? 'домашний пирог и латте с сиропом' : 'йогурт без сахара + чай',
         calories: isTasty ? 590 : 175,
         protein: isTasty ? 8 : 11,
+        fat: isTasty ? 22 : 4,
+        carbs: isTasty ? 88 : 21,
         createdAt: baseTime + 6 * 3600 * 1000,
       },
     );
 
-    // Bike workouts ~3 times a week
+    const workoutTypes = ['Велотренажёр', 'Растяжка / йога', 'Ноги и ягодицы', 'Всё тело'];
     if (i === 1 || i === 3 || i === 6 || i === 8 || i === 11 || i === 13 || i === 15 || i === 16) {
       bikeWorkouts.push({
         id: `demo-b-${i}`,
         date,
+        type: workoutTypes[i % workoutTypes.length],
         durationMin: i % 2 === 0 ? 35 : 30,
         pace: i % 3 === 0 ? 'moderate' : 'calm',
-        note: i % 2 === 0 ? 'под сериал, очень легко крутилось' : 'спокойный темп вечером',
+        note: i % 2 === 0 ? 'под сериал, очень легко шло' : 'спокойный темп вечером',
         createdAt: baseTime + 10 * 3600 * 1000,
       });
     }
@@ -201,7 +225,7 @@ export function createDemoTrackerData(currentSettings?: TrackerSettings): Tracke
   ];
 
   return {
-    version: 2,
+    version: 3,
     settings: currentSettings ?? {
       ...DEFAULT_SETTINGS,
       personalization: {

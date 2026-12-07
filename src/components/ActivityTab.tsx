@@ -1,13 +1,14 @@
 import {
-  Bike,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Dumbbell,
   Footprints,
   Pause,
   Play,
   Plus,
   RotateCcw,
+  Timer,
   Trash2,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -33,6 +34,18 @@ interface ActivityTabProps {
   onAddBikeWorkout: (workout: BikeWorkout) => void;
   onDeleteBikeWorkout: (id: string) => void;
 }
+
+const WORKOUT_PRESETS = [
+  'Велотренажёр',
+  'Ноги и ягодицы',
+  'Пресс',
+  'Растяжка / йога',
+  'Всё тело',
+  'Спина и руки',
+  'Танцы / кардио',
+];
+
+const DURATION_PRESETS = [15, 20, 30, 40, 60];
 
 function formatClock(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
@@ -63,11 +76,13 @@ export function ActivityTab({
   const [timer, setTimer] = useState<BikeTimerState>(() => loadBikeTimer());
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [customMinutes, setCustomMinutes] = useState(String(timer.targetMinutes));
+  const [showTimer, setShowTimer] = useState(timer.isRunning || timer.accumulatedMs > 0);
 
+  // Workout log fields
+  const [workoutType, setWorkoutType] = useState('Ноги и ягодицы');
+  const [durationInput, setDurationInput] = useState('30');
   const [pace, setPace] = useState<'calm' | 'moderate'>('calm');
   const [note, setNote] = useState('');
-  const [showManualBike, setShowManualBike] = useState(false);
-  const [manualDuration, setManualDuration] = useState('35');
   const [praiseBanner, setPraiseBanner] = useState<string | null>(null);
 
   useEffect(() => {
@@ -161,8 +176,9 @@ export function ActivityTab({
         : minsFromTimer;
 
     onAddBikeWorkout({
-      id: generateId('bike'),
+      id: generateId('wk'),
       date: selectedDate,
+      type: workoutType.trim() || 'Тренировочка',
       durationMin,
       pace,
       note: note.trim() || undefined,
@@ -173,21 +189,21 @@ export function ActivityTab({
     triggerPraise();
   };
 
-  const handleManualBikeSubmit = (e: React.FormEvent) => {
+  const handleSaveWorkout = (e: React.FormEvent) => {
     e.preventDefault();
-    const mins = parseInt(manualDuration, 10);
+    const mins = parseInt(durationInput, 10);
     if (Number.isNaN(mins) || mins <= 0) return;
 
     onAddBikeWorkout({
-      id: generateId('bike'),
+      id: generateId('wk'),
       date: selectedDate,
+      type: workoutType.trim() || 'Тренировочка',
       durationMin: mins,
       pace,
       note: note.trim() || undefined,
       createdAt: Date.now(),
     });
     setNote('');
-    setShowManualBike(false);
     triggerPraise();
   };
 
@@ -202,7 +218,7 @@ export function ActivityTab({
   };
 
   const weekDates = useMemo(() => getRollingDates(selectedDate, 7), [selectedDate]);
-  const weekBikeCount = getWeekBikeCount(data.bikeWorkouts, selectedDate);
+  const weekWorkoutsCount = getWeekBikeCount(data.bikeWorkouts, selectedDate);
   const sortedWorkouts = useMemo(
     () =>
       [...data.bikeWorkouts].sort((a, b) =>
@@ -254,8 +270,8 @@ export function ActivityTab({
             color: subTab === 'bike' ? 'var(--accent-lavender)' : 'var(--text-muted)',
           }}
         >
-          <Bike className="h-4 w-4" />
-          Велотренажёр
+          <Dumbbell className="h-4 w-4" />
+          Тренировочки
         </button>
       </div>
 
@@ -393,267 +409,348 @@ export function ActivityTab({
         </div>
       )}
 
-      {/* SubTab 2: Bike Timer & History */}
+      {/* SubTab 2: Workouts (Тренировочки) + Optional Timer */}
       {subTab === 'bike' && (
         <div className="animate-tab-enter space-y-3.5">
-          <div className="app-card rounded-3xl p-4 space-y-4">
+          {/* Log Workout Form */}
+          <form onSubmit={handleSaveWorkout} className="app-card rounded-3xl p-4 space-y-3.5">
             <div className="flex items-center justify-between">
-              <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                На этой неделе: <strong style={{ color: 'var(--text-primary)' }}>{weekBikeCount} / {data.settings.bikeWorkoutsGoal}</strong>
-              </div>
-
-              <div className="flex rounded-xl p-1" style={{ backgroundColor: 'var(--bg-elevated)' }}>
-                <button
-                  type="button"
-                  onClick={() => setTimer((prev) => ({ ...prev, mode: 'countdown' }))}
-                  className="rounded-lg px-2.5 py-1 text-xs font-medium transition"
-                  style={{
-                    backgroundColor:
-                      timer.mode === 'countdown' ? 'var(--accent-lavender-soft)' : 'transparent',
-                    color:
-                      timer.mode === 'countdown'
-                        ? 'var(--accent-lavender)'
-                        : 'var(--text-muted)',
-                  }}
-                >
-                  Таймер
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTimer((prev) => ({ ...prev, mode: 'stopwatch' }))}
-                  className="rounded-lg px-2.5 py-1 text-xs font-medium transition"
-                  style={{
-                    backgroundColor:
-                      timer.mode === 'stopwatch' ? 'var(--accent-lavender-soft)' : 'transparent',
-                    color:
-                      timer.mode === 'stopwatch'
-                        ? 'var(--accent-lavender)'
-                        : 'var(--text-muted)',
-                  }}
-                >
-                  Секундомер
-                </button>
-              </div>
+              <h2 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                Записать тренировочку
+              </h2>
+              <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                неделя:{' '}
+                <strong style={{ color: 'var(--accent-lavender)' }}>
+                  {weekWorkoutsCount} / {data.settings.bikeWorkoutsGoal}
+                </strong>
+              </span>
             </div>
 
-            {timer.mode === 'countdown' && (
-              <div className="flex items-center gap-2">
-                {[30, 40].map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setPresetMinutes(m)}
-                    className="rounded-xl px-3 py-1.5 text-xs font-medium transition active:scale-95"
-                    style={{
-                      backgroundColor:
-                        timer.targetMinutes === m
+            {/* Workout type chips + custom */}
+            <div className="space-y-2">
+              <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                На что тренировочка?
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {WORKOUT_PRESETS.map((preset) => {
+                  const active = workoutType === preset;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setWorkoutType(preset)}
+                      className="rounded-xl px-2.5 py-1.5 text-xs font-medium transition active:scale-95"
+                      style={{
+                        backgroundColor: active
                           ? 'var(--accent-lavender-soft)'
                           : 'var(--bg-elevated)',
-                      color:
-                        timer.targetMinutes === m
-                          ? 'var(--accent-lavender)'
-                          : 'var(--text-secondary)',
-                    }}
-                  >
-                    {m} мин
-                  </button>
-                ))}
-                <div className="flex items-center gap-1.5">
+                        color: active ? 'var(--accent-lavender)' : 'var(--text-secondary)',
+                        border: active
+                          ? '1px solid var(--accent-lavender)'
+                          : '1px solid transparent',
+                      }}
+                    >
+                      {preset}
+                    </button>
+                  );
+                })}
+              </div>
+              <input
+                type="text"
+                placeholder="Или напиши свой вариант..."
+                value={workoutType}
+                onChange={(e) => setWorkoutType(e.target.value)}
+                className="app-input w-full rounded-xl px-3.5 py-2"
+              />
+            </div>
+
+            {/* Duration presets + custom */}
+            <div className="space-y-2">
+              <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                Сколько времени?
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {DURATION_PRESETS.map((m) => {
+                  const active = durationInput === String(m);
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setDurationInput(String(m))}
+                      className="rounded-xl px-2.5 py-1.5 text-xs font-medium transition active:scale-95"
+                      style={{
+                        backgroundColor: active
+                          ? 'var(--accent-mint-soft)'
+                          : 'var(--bg-elevated)',
+                        color: active ? 'var(--accent-mint)' : 'var(--text-secondary)',
+                      }}
+                    >
+                      {m} мин
+                    </button>
+                  );
+                })}
+                <div className="flex items-center gap-1">
                   <input
                     type="text"
                     inputMode="numeric"
-                    value={customMinutes}
-                    onChange={(e) => {
-                      const raw = e.target.value.replace(/\D/g, '');
-                      setCustomMinutes(raw);
-                      const num = parseInt(raw, 10);
-                      if (!Number.isNaN(num) && num > 0 && num <= 180) {
-                        setTimer((prev) => ({
-                          ...prev,
-                          targetMinutes: num,
-                          isRunning: false,
-                          startedAt: null,
-                          accumulatedMs: 0,
-                        }));
-                      }
-                    }}
-                    className="app-input w-16 rounded-xl px-2 py-1 text-center"
+                    value={durationInput}
+                    onChange={(e) => setDurationInput(e.target.value.replace(/\D/g, ''))}
+                    className="app-input w-16 rounded-xl px-2 py-1.5 text-center"
                   />
                   <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
                     мин
                   </span>
                 </div>
               </div>
-            )}
-
-            <div className="app-elevated rounded-2xl p-5 text-center space-y-3">
-              <div
-                className="font-mono text-4xl font-bold tracking-wider"
-                style={{
-                  color: isCountdownFinished ? 'var(--accent-mint)' : 'var(--text-primary)',
-                }}
-              >
-                {displayClock}
-              </div>
-
-              <div
-                className="mx-auto h-2 w-full max-w-xs overflow-hidden rounded-full"
-                style={{ backgroundColor: 'var(--bg-input)' }}
-              >
-                <div
-                  className="h-full rounded-full transition-all duration-300"
-                  style={{
-                    width: `${timerProgress}%`,
-                    backgroundColor: isCountdownFinished
-                      ? 'var(--accent-mint)'
-                      : 'var(--accent-lavender)',
-                  }}
-                />
-              </div>
-
-              {isCountdownFinished && (
-                <div className="text-xs font-medium" style={{ color: 'var(--accent-mint)' }}>
-                  Время вышло — ты супер!
-                </div>
-              )}
-
-              <div className="flex items-center justify-center gap-3 pt-1">
-                <button
-                  type="button"
-                  onClick={togglePlayPause}
-                  className="flex items-center gap-2 rounded-2xl px-6 py-2.5 text-sm font-semibold transition active:scale-95"
-                  style={{
-                    backgroundColor: timer.isRunning
-                      ? 'var(--accent-peach-soft)'
-                      : 'var(--accent-lavender)',
-                    color: timer.isRunning ? 'var(--accent-peach)' : '#15131b',
-                  }}
-                >
-                  {timer.isRunning ? (
-                    <>
-                      <Pause className="h-4 w-4" /> Пауза
-                    </>
-                  ) : (
-                    <>
-                      <Play className="h-4 w-4" /> Старт
-                    </>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={resetTimer}
-                  aria-label="Сбросить таймер"
-                  className="app-card flex h-10 w-10 items-center justify-center rounded-2xl transition active:scale-95"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  <RotateCcw className="h-4 w-4" />
-                </button>
-              </div>
             </div>
 
-            <div className="space-y-2.5">
+            {/* Pace + Note */}
+            <div className="flex items-center gap-2">
+              <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                Темп:
+              </span>
+              {(
+                [
+                  { id: 'calm', label: 'Спокойный' },
+                  { id: 'moderate', label: 'Средний' },
+                ] as const
+              ).map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setPace(p.id)}
+                  className="rounded-xl px-3 py-1 text-xs font-medium transition"
+                  style={{
+                    backgroundColor:
+                      pace === p.id ? 'var(--accent-mint-soft)' : 'var(--bg-elevated)',
+                    color: pace === p.id ? 'var(--accent-mint)' : 'var(--text-secondary)',
+                  }}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+
+            <input
+              type="text"
+              placeholder="Заметка (опц., напр. под сериал или с резинкой)"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              className="app-input w-full rounded-xl px-3.5 py-2"
+            />
+
+            <button
+              type="submit"
+              disabled={!durationInput.trim()}
+              className="flex w-full items-center justify-center gap-1.5 rounded-2xl py-2.5 text-xs font-semibold transition active:scale-95 disabled:opacity-40"
+              style={{
+                backgroundColor: 'var(--accent-lavender)',
+                color: '#15131b',
+              }}
+            >
+              <Plus className="h-4 w-4" />
+              Записать тренировочку
+            </button>
+          </form>
+
+          {/* Collapsible Timer */}
+          <div className="app-card rounded-3xl p-4">
+            <button
+              type="button"
+              onClick={() => setShowTimer((v) => !v)}
+              className="flex w-full items-center justify-between gap-2 text-left"
+            >
               <div className="flex items-center gap-2">
-                <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                  Темп:
+                <Timer className="h-4 w-4" style={{ color: 'var(--accent-mint)' }} />
+                <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  Таймер / секундомер (30–40 мин)
                 </span>
-                {(
-                  [
-                    { id: 'calm', label: 'Спокойный' },
-                    { id: 'moderate', label: 'Средний' },
-                  ] as const
-                ).map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => setPace(p.id)}
-                    className="rounded-xl px-3 py-1 text-xs font-medium transition"
-                    style={{
-                      backgroundColor:
-                        pace === p.id ? 'var(--accent-mint-soft)' : 'var(--bg-elevated)',
-                      color: pace === p.id ? 'var(--accent-mint)' : 'var(--text-secondary)',
-                    }}
-                  >
-                    {p.label}
-                  </button>
-                ))}
               </div>
-
-              <input
-                type="text"
-                placeholder="Заметка (опц., напр. под сериал)"
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                className="app-input w-full rounded-xl px-3.5 py-2"
-              />
-
-              {elapsedSec > 0 && (
-                <button
-                  type="button"
-                  onClick={handleFinishTimerAndSave}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl py-2.5 text-xs font-semibold transition active:scale-95"
-                  style={{
-                    backgroundColor: 'var(--accent-mint)',
-                    color: '#15131b',
-                  }}
-                >
-                  <CheckCircle2 className="h-4 w-4" />
-                  Завершить и записать ({Math.max(1, Math.round(elapsedSec / 60))} мин)
-                </button>
+              {showTimer ? (
+                <ChevronUp className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />
+              ) : (
+                <ChevronDown className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />
               )}
+            </button>
 
-              <button
-                type="button"
-                onClick={() => setShowManualBike((v) => !v)}
-                className="flex items-center gap-1 text-xs"
-                style={{ color: 'var(--text-muted)' }}
+            {showTimer && (
+              <div
+                className="animate-tab-enter mt-3.5 space-y-3.5 border-t pt-3.5"
+                style={{ borderColor: 'var(--border-subtle)' }}
               >
-                {showManualBike ? (
-                  <ChevronUp className="h-3.5 w-3.5" />
-                ) : (
-                  <ChevronDown className="h-3.5 w-3.5" />
-                )}
-                Записать тренировку вручную
-              </button>
+                <div className="flex items-center justify-between">
+                  <div className="flex rounded-xl p-1" style={{ backgroundColor: 'var(--bg-elevated)' }}>
+                    <button
+                      type="button"
+                      onClick={() => setTimer((prev) => ({ ...prev, mode: 'countdown' }))}
+                      className="rounded-lg px-2.5 py-1 text-xs font-medium transition"
+                      style={{
+                        backgroundColor:
+                          timer.mode === 'countdown' ? 'var(--accent-lavender-soft)' : 'transparent',
+                        color:
+                          timer.mode === 'countdown'
+                            ? 'var(--accent-lavender)'
+                            : 'var(--text-muted)',
+                      }}
+                    >
+                      Таймер
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTimer((prev) => ({ ...prev, mode: 'stopwatch' }))}
+                      className="rounded-lg px-2.5 py-1 text-xs font-medium transition"
+                      style={{
+                        backgroundColor:
+                          timer.mode === 'stopwatch' ? 'var(--accent-lavender-soft)' : 'transparent',
+                        color:
+                          timer.mode === 'stopwatch'
+                            ? 'var(--accent-lavender)'
+                            : 'var(--text-muted)',
+                      }}
+                    >
+                      Секундомер
+                    </button>
+                  </div>
 
-              {showManualBike && (
-                <form onSubmit={handleManualBikeSubmit} className="animate-tab-enter flex gap-2">
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    placeholder="Минуты"
-                    value={manualDuration}
-                    onChange={(e) => setManualDuration(e.target.value.replace(/\D/g, ''))}
-                    className="app-input w-28 rounded-xl px-3 py-2"
-                  />
-                  <button
-                    type="submit"
-                    className="flex flex-1 items-center justify-center gap-1 rounded-xl px-4 py-2 text-xs font-semibold"
+                  {timer.mode === 'countdown' && (
+                    <div className="flex items-center gap-1.5">
+                      {[30, 40].map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setPresetMinutes(m)}
+                          className="rounded-xl px-2.5 py-1 text-xs font-medium"
+                          style={{
+                            backgroundColor:
+                              timer.targetMinutes === m
+                                ? 'var(--accent-lavender-soft)'
+                                : 'var(--bg-elevated)',
+                            color:
+                              timer.targetMinutes === m
+                                ? 'var(--accent-lavender)'
+                                : 'var(--text-secondary)',
+                          }}
+                        >
+                          {m}м
+                        </button>
+                      ))}
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={customMinutes}
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/\D/g, '');
+                          setCustomMinutes(raw);
+                          const num = parseInt(raw, 10);
+                          if (!Number.isNaN(num) && num > 0 && num <= 180) {
+                            setTimer((prev) => ({
+                              ...prev,
+                              targetMinutes: num,
+                              isRunning: false,
+                              startedAt: null,
+                              accumulatedMs: 0,
+                            }));
+                          }
+                        }}
+                        className="app-input w-12 rounded-xl px-1.5 py-1 text-center"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div className="app-elevated rounded-2xl p-4 text-center space-y-3">
+                  <div
+                    className="font-mono text-3xl font-bold tracking-wider"
                     style={{
-                      backgroundColor: 'var(--accent-lavender-soft)',
-                      color: 'var(--accent-lavender)',
+                      color: isCountdownFinished ? 'var(--accent-mint)' : 'var(--text-primary)',
                     }}
                   >
-                    <Plus className="h-4 w-4" /> Сохранить
-                  </button>
-                </form>
-              )}
-            </div>
+                    {displayClock}
+                  </div>
+
+                  <div
+                    className="mx-auto h-2 w-full max-w-xs overflow-hidden rounded-full"
+                    style={{ backgroundColor: 'var(--bg-input)' }}
+                  >
+                    <div
+                      className="h-full rounded-full transition-all duration-300"
+                      style={{
+                        width: `${timerProgress}%`,
+                        backgroundColor: isCountdownFinished
+                          ? 'var(--accent-mint)'
+                          : 'var(--accent-lavender)',
+                      }}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-center gap-3">
+                    <button
+                      type="button"
+                      onClick={togglePlayPause}
+                      className="flex items-center gap-2 rounded-2xl px-5 py-2 text-xs font-semibold transition active:scale-95"
+                      style={{
+                        backgroundColor: timer.isRunning
+                          ? 'var(--accent-peach-soft)'
+                          : 'var(--accent-lavender)',
+                        color: timer.isRunning ? 'var(--accent-peach)' : '#15131b',
+                      }}
+                    >
+                      {timer.isRunning ? (
+                        <>
+                          <Pause className="h-4 w-4" /> Пауза
+                        </>
+                      ) : (
+                        <>
+                          <Play className="h-4 w-4" /> Старт
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={resetTimer}
+                      aria-label="Сбросить таймер"
+                      className="app-card flex h-9 w-9 items-center justify-center rounded-2xl transition active:scale-95"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      <RotateCcw className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  {elapsedSec > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleFinishTimerAndSave}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl py-2 text-xs font-semibold transition active:scale-95"
+                      style={{
+                        backgroundColor: 'var(--accent-mint)',
+                        color: '#15131b',
+                      }}
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      Сохранить ({workoutType || 'Тренировочка'} ·{' '}
+                      {Math.max(1, Math.round(elapsedSec / 60))} мин)
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
+          {/* Workout history */}
           {sortedWorkouts.length > 0 && (
             <div className="app-card rounded-3xl p-4 space-y-2">
               <h3 className="text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>
-                Недавние тренировки
+                Недавние тренировочки
               </h3>
-              {sortedWorkouts.slice(0, 8).map((w) => (
+              {sortedWorkouts.slice(0, 10).map((w) => (
                 <div
                   key={w.id}
                   className="app-elevated flex items-center justify-between gap-2 rounded-2xl px-3.5 py-2"
                 >
                   <div>
                     <div className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
-                      {formatShortDate(w.date)} · {w.durationMin} мин (
+                      {formatShortDate(w.date)} · {w.type || 'Велотренажёр'} · {w.durationMin} мин (
                       {w.pace === 'calm' ? 'спокойный' : 'средний'})
                     </div>
                     {w.note && (

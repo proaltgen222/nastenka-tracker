@@ -4,6 +4,8 @@ export interface OffProduct {
   brand?: string;
   kcalPer100g: number;
   proteinPer100g?: number;
+  fatPer100g?: number;
+  carbsPer100g?: number;
   servingSize?: string;
 }
 
@@ -40,6 +42,8 @@ function normalizeOffProduct(raw: RawOffProduct): OffProduct | null {
   if (kcal === undefined || kcal < 0) return null;
 
   const protein = parseNum(nutriments['proteins_100g']);
+  const fat = parseNum(nutriments['fat_100g']);
+  const carbs = parseNum(nutriments['carbohydrates_100g']);
   const brand = raw.brands?.split(',')[0]?.trim() || undefined;
 
   return {
@@ -48,6 +52,8 @@ function normalizeOffProduct(raw: RawOffProduct): OffProduct | null {
     brand,
     kcalPer100g: Math.round(kcal),
     proteinPer100g: protein !== undefined ? Number(protein.toFixed(1)) : undefined,
+    fatPer100g: fat !== undefined ? Number(fat.toFixed(1)) : undefined,
+    carbsPer100g: carbs !== undefined ? Number(carbs.toFixed(1)) : undefined,
     servingSize: raw.serving_size?.trim() || undefined,
   };
 }

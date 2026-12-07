@@ -11,6 +11,8 @@ export interface FoodEntry {
   name: string;
   calories: number;
   protein?: number;
+  fat?: number;
+  carbs?: number;
   createdAt: number;
 }
 
@@ -19,12 +21,15 @@ export interface FoodTemplate {
   name: string;
   calories: number;
   protein?: number;
+  fat?: number;
+  carbs?: number;
   category: MealCategory;
 }
 
 export interface BikeWorkout {
   id: string;
   date: string; // YYYY-MM-DD
+  type?: string;
   durationMin: number;
   pace: 'calm' | 'moderate';
   note?: string;
@@ -34,11 +39,13 @@ export interface BikeWorkout {
 export interface DailyLog {
   date: string; // YYYY-MM-DD
   steps?: number;
+  waterMl?: number;
   weight?: number;
   sleepHours?: number;
   energy?: number; // 1..5
   mood?: MoodType;
   cycleDay?: boolean;
+  cyclePhase?: 'none' | 'pms' | 'period';
   tastyDay?: boolean;
 }
 
@@ -71,14 +78,23 @@ export interface TelegramShareSettings {
   lastSentAt?: number;
 }
 
+export interface CycleSettings {
+  lastPeriodStart?: string; // YYYY-MM-DD
+  cycleLength: number;
+  periodLength: number;
+  pmsDaysBefore: number;
+}
+
 export interface TrackerSettings {
   calorieGoal: number;
   stepGoal: number;
+  waterGoalMl: number;
   bikeWorkoutsGoal: number;
   theme: 'dark' | 'light';
   showTodayWeightOnHome: boolean;
   personalization: PersonalizationSettings;
   telegramShare: TelegramShareSettings;
+  cycle: CycleSettings;
 }
 
 export interface TrackerData {

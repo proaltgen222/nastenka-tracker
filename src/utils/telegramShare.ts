@@ -1,6 +1,7 @@
 import type { TrackerData } from '../types/tracker';
 import {
   formatReadableDate,
+  getCycleStatusForDate,
   getDayCalories,
   getRollingAverageCalories,
   getWeekBikeCount,
@@ -17,13 +18,14 @@ const MOOD_LABELS: Record<string, string> = {
 export function buildTelegramDaySummary(data: TrackerData, dateStr: string): string {
   const log = data.dailyLogs[dateStr];
   const dayMeals = data.foodEntries.filter((f) => f.date === dateStr);
-  const { calories, protein } = getDayCalories(data.foodEntries, dateStr);
+  const { calories, protein, fat, carbs } = getDayCalories(data.foodEntries, dateStr);
   const { avg: avgCal7d } = getRollingAverageCalories(data.foodEntries, dateStr, 7);
   const weightSummary = getWeeklyWeightSummary(data.dailyLogs, dateStr);
-  const weekBike = getWeekBikeCount(data.bikeWorkouts, dateStr);
-  const dayBikes = data.bikeWorkouts.filter((b) => b.date === dateStr);
+  const weekWorkouts = getWeekBikeCount(data.bikeWorkouts, dateStr);
+  const dayWorkouts = data.bikeWorkouts.filter((b) => b.date === dateStr);
   const dayMeasurements = data.measurements.filter((m) => m.date === dateStr);
   const dayBia = data.biaEntries.filter((b) => b.date === dateStr);
+  const cycleStatus = getCycleStatusForDate(dateStr, log, data.settings.cycle);
 
   const lines: string[] = [
     `🌷 Дневник настеньки · ${formatReadableDate(dateStr)} (${dateStr})`,
@@ -42,14 +44,14 @@ export function buildTelegramDaySummary(data: TrackerData, dateStr: string): str
     lines.push(`⚖️ Вес: ${weightParts.join(' · ')}`);
   }
 
-  // Calories & Meals
+  // Calories, Macros & Meals
   const calLine = log?.tastyDay
     ? `🍽 Еда: ${calories} ккал (Вкусный день)`
     : `🍽 Еда: ${calories} / ${data.settings.calorieGoal} ккал`;
+  const macrosStr =
+    protein > 0 || fat > 0 || carbs > 0 ? ` · Б ${protein} / Ж ${fat} / У ${carbs}` : '';
   lines.push(
-    calLine +
-      (protein > 0 ? ` · Б: ${protein} г` : '') +
-      (avgCal7d !== null ? ` (ср. 7 дн: ${avgCal7d})` : ''),
+    calLine + macrosStr + (avgCal7d !== null ? ` (ср. 7 дн: ${avgCal7d})` : ''),
   );
   if (dayMeals.length > 0) {
     for (const m of dayMeals) {
@@ -57,23 +59,30 @@ export function buildTelegramDaySummary(data: TrackerData, dateStr: string): str
     }
   }
 
-  // Steps & Bike
+  // Water, Steps & Workouts
+  if (log?.waterMl !== undefined) {
+    lines.push(`💧 Вода: ${log.waterMl} / ${data.settings.waterGoalMl} мл`);
+  }
   if (log?.steps !== undefined) {
-    lines.push(`👟 Шаги: ${log.steps.toLocaleString('ru-RU')} / ${data.settings.stepGoal.toLocaleString('ru-RU')}`);
+    lines.push(
+      `👟 Шаги: ${log.steps.toLocaleString('ru-RU')} / ${data.settings.stepGoal.toLocaleString('ru-RU')}`,
+    );
   }
   lines.push(
-    `🚲 Велик (неделя): ${weekBike} / ${data.settings.bikeWorkoutsGoal}` +
-      (dayBikes.length > 0
-        ? ` (сегодня: ${dayBikes.map((b) => `${b.durationMin} мин`).join(', ')})`
+    `🏋️ Тренировки (неделя): ${weekWorkouts} / ${data.settings.bikeWorkoutsGoal}` +
+      (dayWorkouts.length > 0
+        ? ` (сегодня: ${dayWorkouts
+            .map((b) => `${b.type || 'Велотренажёр'} ${b.durationMin} мин`)
+            .join(', ')})`
         : ''),
   );
 
-  // Wellness
+  // Wellness & Cycle
   const wellness: string[] = [];
   if (log?.sleepHours !== undefined) wellness.push(`сон ${log.sleepHours} ч`);
   if (log?.energy !== undefined) wellness.push(`энергия ${log.energy}/5`);
   if (log?.mood) wellness.push(`настроение: ${MOOD_LABELS[log.mood] ?? log.mood}`);
-  if (log?.cycleDay) wellness.push('день цикла / ПМС');
+  if (cycleStatus.label) wellness.push(cycleStatus.label);
   if (wellness.length > 0) {
     lines.push(`🌙 Самочувствие: ${wellness.join(' · ')}`);
   }

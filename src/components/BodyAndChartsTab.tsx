@@ -155,7 +155,7 @@ export function BodyAndChartsTab({
       const isTasty = Boolean(data.dailyLogs[d]?.tastyDay);
       return {
         date: formatShortDate(d),
-        calories,
+        calories: isTasty ? 0 : calories,
         isTasty,
       };
     });

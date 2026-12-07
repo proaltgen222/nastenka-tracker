@@ -97,11 +97,18 @@ export function parseFlexibleDate(raw: string): string | null {
     if (m) return toIsoDate(Number(enMatch[3]), m, Number(enMatch[2]));
   }
 
-  // Russian text: "суббота, 6 декабря 2026 г." or "6 декабря 2026"
-  const ruMatch = s.match(/(\d{1,2})\s+([А-Яа-яЁё]+)\.?\s+(\d{4})/);
-  if (ruMatch) {
-    const m = RU_MONTHS[ruMatch[2].toLowerCase()];
-    if (m) return toIsoDate(Number(ruMatch[3]), m, Number(ruMatch[1]));
+  // Russian text (day first): "суббота, 6 декабря 2026 г." or "6 декабря 2026"
+  const ruDayFirst = s.match(/(\d{1,2})\s+([А-Яа-яЁё]+)\.?\s+(\d{4})/);
+  if (ruDayFirst) {
+    const m = RU_MONTHS[ruDayFirst[2].toLowerCase()];
+    if (m) return toIsoDate(Number(ruDayFirst[3]), m, Number(ruDayFirst[1]));
+  }
+
+  // Russian text (month first, FatSecret format): "вторник, декабря 1, 2026"
+  const ruMonthFirst = s.match(/([А-Яа-яЁё]+)\.?\s+(\d{1,2}),?\s+(\d{4})/);
+  if (ruMonthFirst) {
+    const m = RU_MONTHS[ruMonthFirst[1].toLowerCase()];
+    if (m) return toIsoDate(Number(ruMonthFirst[3]), m, Number(ruMonthFirst[2]));
   }
 
   return null;
@@ -157,6 +164,11 @@ function parseNumberCell(raw: string | undefined): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
+function roundMacro(val: number | undefined): number | undefined {
+  if (val === undefined || val < 0) return undefined;
+  return Math.round(val);
+}
+
 export interface FatSecretImportResult {
   entries: FoodEntry[];
   daysCount: number;
@@ -173,44 +185,34 @@ export function parseFatSecretCsv(
     return { entries: [], daysCount: 0, skippedDuplicates: 0 };
   }
 
-  // Detect delimiter from first 5 lines
-  const sample = lines.slice(0, 5).join('\n');
+  // Detect delimiter from non-comment lines
+  const nonCommentSample = lines
+    .filter((l) => !l.trim().startsWith('#'))
+    .slice(0, 10)
+    .join('\n');
   const delimiter =
-    (sample.match(/;/g)?.length ?? 0) > (sample.match(/,/g)?.length ?? 0) ? ';' : ',';
+    (nonCommentSample.match(/;/g)?.length ?? 0) > (nonCommentSample.match(/,/g)?.length ?? 0)
+      ? ';'
+      : ',';
 
-  let headerIdx = -1;
   let calCol = 1;
+  let fatCol = -1;
+  let carbsCol = -1;
   let protCol = -1;
   let foodCol = -1;
   let mealCol = -1;
 
-  for (let i = 0; i < Math.min(lines.length, 10); i++) {
-    const row = parseCsvRow(lines[i], delimiter).map((c) => c.trim().toLowerCase());
-    const foundCal = row.findIndex(
-      (c) =>
-        c.includes('cal') ||
-        c.includes('kcal') ||
-        c.includes('калор') ||
-        c.includes('ккал'),
-    );
-    if (foundCal !== -1) {
-      headerIdx = i;
-      calCol = foundCal;
-      protCol = row.findIndex((c) => c.includes('prot') || c.includes('белк'));
-      foodCol = row.findIndex(
-        (c) => c.includes('food') || c.includes('item') || c.includes('продукт') || c.includes('блюд'),
-      );
-      mealCol = row.findIndex((c) => c.includes('meal') || c.includes('прием') || c.includes('приём'));
-      break;
-    }
-  }
-
-  const startIdx = headerIdx !== -1 ? headerIdx + 1 : 0;
   const parsedEntries: FoodEntry[] = [];
 
   let currentDate: string | null = null;
   let currentCategory: MealCategory = 'snack';
-  let pendingSummary: { date: string; calories: number; protein?: number } | null = null;
+  let pendingSummary: {
+    date: string;
+    calories: number;
+    protein?: number;
+    fat?: number;
+    carbs?: number;
+  } | null = null;
   let currentDateHasItems = false;
 
   const flushSummaryIfNeeded = () => {
@@ -221,18 +223,53 @@ export function parseFatSecretCsv(
         category: 'lunch',
         name: 'итог дня (FatSecret)',
         calories: Math.round(pendingSummary.calories),
-        protein:
-          pendingSummary.protein !== undefined
-            ? Math.round(pendingSummary.protein)
-            : undefined,
+        protein: roundMacro(pendingSummary.protein),
+        fat: roundMacro(pendingSummary.fat),
+        carbs: roundMacro(pendingSummary.carbs),
         createdAt: new Date(`${pendingSummary.date}T12:00:00`).getTime(),
       });
     }
   };
 
-  for (let i = startIdx; i < lines.length; i++) {
-    const rawCells = parseCsvRow(lines[i], delimiter);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.trim().startsWith('#')) continue;
+
+    const rawCells = parseCsvRow(line, delimiter);
     if (rawCells.length === 0) continue;
+
+    const lowerCells = rawCells.map((c) => c.trim().toLowerCase());
+    const foundCal = lowerCells.findIndex(
+      (c) =>
+        (c.includes('ккал') ||
+          c.includes('калор') ||
+          c.startsWith('кал ') ||
+          c.startsWith('кал(') ||
+          c.includes('cal')) &&
+        !c.includes('калий'),
+    );
+
+    // Header row (may appear twice in FatSecret detailed export: Period Summary & Report Details)
+    if (foundCal !== -1 && !parseFlexibleDate(rawCells[0] ?? '')) {
+      flushSummaryIfNeeded();
+      currentDate = null;
+      pendingSummary = null;
+      currentDateHasItems = false;
+
+      calCol = foundCal;
+      fatCol = lowerCells.findIndex(
+        (c) => (c.startsWith('жир') || c.startsWith('fat')) && !c.includes('н/жир') && !c.includes('sat'),
+      );
+      carbsCol = lowerCells.findIndex((c) => c.includes('углев') || c.includes('carb'));
+      protCol = lowerCells.findIndex((c) => c.includes('белк') || c.includes('prot'));
+      foodCol = lowerCells.findIndex(
+        (c) => c.includes('food') || c.includes('item') || c.includes('продукт') || c.includes('блюд'),
+      );
+      mealCol = lowerCells.findIndex(
+        (c) => c.includes('meal') || c.includes('прием') || c.includes('приём'),
+      );
+      continue;
+    }
 
     const firstRaw = rawCells[0] ?? '';
     const leadingSpaces = firstRaw.match(/^(\s*)/)?.[1].length ?? 0;
@@ -246,11 +283,16 @@ export function parseFatSecretCsv(
       lowerFirst === 'итого' ||
       lowerFirst === 'всего'
     ) {
+      flushSummaryIfNeeded();
+      currentDate = null;
+      pendingSummary = null;
       continue;
     }
 
     const kcal = parseNumberCell(rawCells[calCol]);
     const protein = protCol !== -1 ? parseNumberCell(rawCells[protCol]) : undefined;
+    const fat = fatCol !== -1 ? parseNumberCell(rawCells[fatCol]) : undefined;
+    const carbs = carbsCol !== -1 ? parseNumberCell(rawCells[carbsCol]) : undefined;
 
     // Flat CSV mode: date in col 0 AND explicit food column exists
     const dateFromCol0 = parseFlexibleDate(firstTrimmed);
@@ -263,7 +305,9 @@ export function parseFatSecretCsv(
           category: mealCat ?? 'snack',
           name: rawCells[foodCol].trim(),
           calories: Math.round(kcal),
-          protein: protein !== undefined ? Math.round(protein) : undefined,
+          protein: roundMacro(protein),
+          fat: roundMacro(fat),
+          carbs: roundMacro(carbs),
           createdAt: new Date(`${dateFromCol0}T12:00:00`).getTime() + i,
         });
       }
@@ -278,7 +322,7 @@ export function parseFatSecretCsv(
       currentCategory = 'breakfast';
       pendingSummary =
         kcal !== undefined && kcal > 0
-          ? { date: dateFromCol0, calories: kcal, protein }
+          ? { date: dateFromCol0, calories: kcal, protein, fat, carbs }
           : null;
       continue;
     }
@@ -286,17 +330,17 @@ export function parseFatSecretCsv(
     if (!currentDate) continue;
 
     const maybeCat = mapCategory(firstTrimmed);
-    if (maybeCat && leadingSpaces <= 2) {
+    if (maybeCat && leadingSpaces <= 1) {
       currentCategory = maybeCat;
       continue;
     }
 
-    // Skip 3+ spaces (serving breakdown sub-row under a food item)
+    // Skip 3+ spaces (serving breakdown sub-row under a food item, e.g. "   25 г")
     if (leadingSpaces >= 3) {
       continue;
     }
 
-    // Food item row
+    // Food item row (2 leading spaces)
     if (kcal !== undefined && kcal > 0) {
       currentDateHasItems = true;
       parsedEntries.push({
@@ -305,7 +349,9 @@ export function parseFatSecretCsv(
         category: currentCategory,
         name: firstTrimmed,
         calories: Math.round(kcal),
-        protein: protein !== undefined ? Math.round(protein) : undefined,
+        protein: roundMacro(protein),
+        fat: roundMacro(fat),
+        carbs: roundMacro(carbs),
         createdAt: new Date(`${currentDate}T12:00:00`).getTime() + i,
       });
     }
@@ -313,7 +359,8 @@ export function parseFatSecretCsv(
 
   flushSummaryIfNeeded();
 
-  // Deduplicate against existing entries
+  // Deduplicate only against entries that already existed before this import
+  // (so eating the same item twice in one day within the same CSV is preserved)
   const existingKeys = new Set(
     existingEntries.map(
       (e) => `${e.date}|${e.name.trim().toLowerCase()}|${e.calories}`,
@@ -327,7 +374,6 @@ export function parseFatSecretCsv(
     if (existingKeys.has(key)) {
       skippedDuplicates++;
     } else {
-      existingKeys.add(key);
       uniqueNew.push(item);
     }
   }
