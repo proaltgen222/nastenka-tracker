@@ -20,12 +20,19 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FoodEntry, TrackerData, TrackerSettings } from '../types/tracker';
+import {
+  type BackupSnapshot,
+  listDailySnapshotsFromIndexedDb,
+} from '../utils/backupDb';
 import { getLocalDateStr } from '../utils/dateAndStats';
 import { parseFatSecretCsv } from '../utils/fatsecretCsv';
-import { normalizeTrackerData } from '../utils/storage';
-import { sendSummaryToTelegram } from '../utils/telegramShare';
+import { markManualBackupDone, normalizeTrackerData } from '../utils/storage';
+import {
+  sendBackupJsonToTelegram,
+  sendSummaryToTelegram,
+} from '../utils/telegramShare';
 
 interface SettingsTabProps {
   data: TrackerData;
@@ -66,6 +73,22 @@ export function SettingsTab({
   const [openBackup, setOpenBackup] = useState(false);
   const [openHelp, setOpenHelp] = useState(false);
   const [sendingNow, setSendingNow] = useState(false);
+  const [sendingBackup, setSendingBackup] = useState(false);
+  const [snapshots, setSnapshots] = useState<BackupSnapshot[]>([]);
+
+  useEffect(() => {
+    if (!openBackup) return;
+    let cancelled = false;
+    (async () => {
+      const list = await listDailySnapshotsFromIndexedDb();
+      if (!cancelled) {
+        setSnapshots(list);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [openBackup, data]);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const csvInputRef = useRef<HTMLInputElement | null>(null);
@@ -129,6 +152,7 @@ export function SettingsTab({
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
+    markManualBackupDone();
     showToast('Резервная копия скачана');
   };
 
@@ -791,6 +815,76 @@ export function SettingsTab({
               <Send className="h-3.5 w-3.5" />
               {sendingNow ? 'Отправляю...' : 'Отправить сводку за сегодня сейчас'}
             </button>
+
+            <div className="app-elevated flex items-center justify-between gap-3 rounded-2xl p-3">
+              <div>
+                <div className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
+                  Раз в день сохранять JSON-бэкап в Telegram
+                </div>
+                <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  На случай очистки кэша Safari в Telegram останется файл для восстановления
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={Boolean(settings.telegramShare.dailyJsonBackup)}
+                onClick={() =>
+                  onUpdateSettings({
+                    telegramShare: {
+                      ...settings.telegramShare,
+                      dailyJsonBackup: !settings.telegramShare.dailyJsonBackup,
+                    },
+                  })
+                }
+                className="relative h-7 w-12 shrink-0 rounded-full transition-colors"
+                style={{
+                  backgroundColor: settings.telegramShare.dailyJsonBackup
+                    ? 'var(--accent-mint)'
+                    : 'var(--bg-input)',
+                }}
+              >
+                <span
+                  className="block h-5 w-5 rounded-full bg-white shadow transition-transform"
+                  style={{
+                    transform: settings.telegramShare.dailyJsonBackup
+                      ? 'translateX(24px)'
+                      : 'translateX(4px)',
+                  }}
+                />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              disabled={
+                sendingBackup ||
+                !settings.telegramShare.enabled ||
+                !settings.telegramShare.botToken.trim() ||
+                !settings.telegramShare.chatId.trim()
+              }
+              onClick={async () => {
+                setSendingBackup(true);
+                const res = await sendBackupJsonToTelegram(data);
+                setSendingBackup(false);
+                if (res.ok) {
+                  onUpdateSettings({
+                    telegramShare: {
+                      ...settings.telegramShare,
+                      lastJsonBackupDate: getLocalDateStr(),
+                    },
+                  });
+                  showToast('Файл-бэкап (JSON) отправлен в Telegram');
+                } else {
+                  showToast(res.error ?? 'Не удалось отправить файл');
+                }
+              }}
+              className="app-elevated flex w-full items-center justify-center gap-2 rounded-2xl py-2.5 text-xs font-semibold transition active:scale-95 disabled:opacity-40"
+              style={{ color: 'var(--accent-mint)' }}
+            >
+              <Download className="h-3.5 w-3.5" />
+              {sendingBackup ? 'Отправляю файл...' : 'Отправить файл-бэкап (JSON) в Telegram'}
+            </button>
           </div>
         )}
       </div>
@@ -820,6 +914,19 @@ export function SettingsTab({
             className="animate-tab-enter mt-3.5 space-y-3 border-t pt-3.5"
             style={{ borderColor: 'var(--border-subtle)' }}
           >
+            <div
+              className="flex items-start gap-2 rounded-2xl p-3 text-xs"
+              style={{
+                backgroundColor: 'var(--accent-mint-soft)',
+                color: 'var(--accent-mint)',
+              }}
+            >
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                <strong>Автосохранение включено:</strong> данные автоматически дублируются в резервную память (IndexedDB) на последние 14 дней.
+              </span>
+            </div>
+
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <button
                 type="button"
@@ -875,6 +982,47 @@ export function SettingsTab({
               onChange={handleImportFatSecretCsv}
               className="hidden"
             />
+
+            {snapshots.length > 0 && (
+              <div className="app-elevated space-y-2 rounded-2xl p-3">
+                <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  Точки автосохранения (последние дни)
+                </div>
+                <div className="max-h-40 space-y-1.5 overflow-y-auto pr-1">
+                  {snapshots.map((snap) => (
+                    <div
+                      key={snap.id}
+                      className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-xs"
+                      style={{ backgroundColor: 'var(--bg-input)' }}
+                    >
+                      <div className="min-w-0">
+                        <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
+                          {snap.dateLabel}
+                        </span>
+                        <span className="ml-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                          {snap.daysCount} дн · {snap.mealsCount} блюд
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const restored = normalizeTrackerData(snap.data);
+                          onImportData(restored);
+                          showToast(`Восстановлена точка за ${snap.dateLabel}`);
+                        }}
+                        className="shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition active:scale-95"
+                        style={{
+                          backgroundColor: 'var(--accent-lavender-soft)',
+                          color: 'var(--accent-lavender)',
+                        }}
+                      >
+                        Восстановить
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {data.isDemo ? (
               <button

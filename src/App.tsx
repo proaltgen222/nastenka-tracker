@@ -36,9 +36,23 @@ import type {
   TrackerSettings,
 } from './types/tracker';
 import { getLocalDateStr } from './utils/dateAndStats';
+import {
+  hasMeaningfulData,
+  requestPersistentStorage,
+} from './utils/backupDb';
 import { applyHealthSyncFromSearch } from './utils/healthSync';
-import { loadTrackerData, saveTrackerData } from './utils/storage';
-import { buildTelegramDaySummary, sendSummaryToTelegram } from './utils/telegramShare';
+import {
+  clearAllStoredBackups,
+  loadFallbackLocalBackup,
+  loadLatestBackupFromIndexedDb,
+  loadTrackerData,
+  saveTrackerData,
+} from './utils/storage';
+import {
+  buildTelegramDaySummary,
+  sendBackupJsonToTelegram,
+  sendSummaryToTelegram,
+} from './utils/telegramShare';
 
 const TABS: { id: TabId; label: string; icon: typeof Home }[] = [
   { id: 'today', label: 'Сегодня', icon: Home },
@@ -53,7 +67,18 @@ const MORNING_KEY = 'carely_last_morning_msk_v1';
 const TOUR_KEY = 'carely_tour_seen_v1';
 
 function getInitialAppState(): { data: TrackerData; syncNotice: string | null } {
-  const baseData = loadTrackerData();
+  let baseData = loadTrackerData();
+  let restoredNotice: string | null = null;
+
+  if (!hasMeaningfulData(baseData) && !baseData.isDemo) {
+    const fallback = loadFallbackLocalBackup();
+    if (fallback) {
+      baseData = fallback;
+      saveTrackerData(fallback);
+      restoredNotice = 'Данные автоматически восстановлены из резервной копии 🩷';
+    }
+  }
+
   if (typeof window !== 'undefined' && window.location.search) {
     const syncRes = applyHealthSyncFromSearch(baseData, window.location.search);
     if (syncRes) {
@@ -64,7 +89,7 @@ function getInitialAppState(): { data: TrackerData; syncNotice: string | null } 
       };
     }
   }
-  return { data: baseData, syncNotice: null };
+  return { data: baseData, syncNotice: restoredNotice };
 }
 
 export function App() {
@@ -194,23 +219,70 @@ export function App() {
     saveTrackerData(data);
   }, [data]);
 
-  // Debounced auto-send to Telegram when explicitly enabled by user
+  // Request persistent storage & auto-restore from IndexedDB if localStorage was wiped
+  useEffect(() => {
+    let cancelled = false;
+    void requestPersistentStorage();
+
+    if (!hasMeaningfulData(data) && !data.isDemo) {
+      (async () => {
+        const restored = await loadLatestBackupFromIndexedDb();
+        if (!cancelled && restored && hasMeaningfulData(restored)) {
+          setData(restored);
+          setSyncNotice('Данные автоматически восстановлены из резервной копии 🩷');
+        }
+      })();
+    }
+
+    return () => {
+      cancelled = true;
+    };
+    // Only run once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Debounced auto-send to Telegram (summary + optional daily JSON backup)
   useEffect(() => {
     const tg = data.settings.telegramShare;
-    if (!tg?.enabled || !tg.autoSendOnSave || data.isDemo) return;
+    if (!tg?.enabled || data.isDemo) return;
     if (!tg.botToken.trim() || !tg.chatId.trim()) return;
+
+    const today = getLocalDateStr();
+    const shouldDailyBackup =
+      Boolean(tg.dailyJsonBackup) &&
+      hasMeaningfulData(data) &&
+      tg.lastJsonBackupDate !== today;
 
     const summaryText = buildTelegramDaySummary(data, selectedDate);
     if (lastSentSummaryRef.current === null) {
       lastSentSummaryRef.current = summaryText;
-      return;
+      if (!shouldDailyBackup) return;
     }
-    if (lastSentSummaryRef.current === summaryText) return;
+
+    const summaryChanged = tg.autoSendOnSave && lastSentSummaryRef.current !== summaryText;
+    if (!summaryChanged && !shouldDailyBackup) return;
 
     const timerId = window.setTimeout(async () => {
-      const res = await sendSummaryToTelegram(data, selectedDate);
-      if (res.ok) {
-        lastSentSummaryRef.current = summaryText;
+      if (summaryChanged) {
+        const res = await sendSummaryToTelegram(data, selectedDate);
+        if (res.ok) {
+          lastSentSummaryRef.current = summaryText;
+        }
+      }
+      if (shouldDailyBackup) {
+        const backupRes = await sendBackupJsonToTelegram(data);
+        if (backupRes.ok) {
+          setData((prev) => ({
+            ...prev,
+            settings: {
+              ...prev.settings,
+              telegramShare: {
+                ...prev.settings.telegramShare,
+                lastJsonBackupDate: today,
+              },
+            },
+          }));
+        }
       }
     }, 4000);
 
@@ -354,12 +426,15 @@ export function App() {
   };
 
   const clearAllData = () => {
+    void clearAllStoredBackups();
     setData((prev) => {
       const fresh = createEmptyTrackerData();
-      return {
+      const next = {
         ...fresh,
         settings: prev.settings,
       };
+      saveTrackerData(next, true);
+      return next;
     });
   };
 

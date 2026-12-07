@@ -3,6 +3,7 @@ import {
   formatReadableDate,
   getCycleStatusForDate,
   getDayCalories,
+  getLocalDateStr,
   getRollingAverageCalories,
   getWeekBikeCount,
   getWeeklyWeightSummary,
@@ -143,5 +144,40 @@ export async function sendSummaryToTelegram(
     return { ok: true };
   } catch {
     return { ok: false, error: 'Ошибка сети при отправке в Telegram' };
+  }
+}
+
+export async function sendBackupJsonToTelegram(
+  data: TrackerData,
+): Promise<{ ok: boolean; error?: string }> {
+  const cfg = data.settings.telegramShare;
+  if (!cfg?.enabled) {
+    return { ok: false, error: 'Отправка выключена' };
+  }
+  const token = cfg.botToken.trim();
+  const chatId = cfg.chatId.trim();
+  if (!token || !chatId) {
+    return { ok: false, error: 'Не указаны Bot Token или Chat ID' };
+  }
+
+  const today = getLocalDateStr();
+  const jsonPayload = JSON.stringify(data, null, 2);
+  const blob = new Blob([jsonPayload], { type: 'application/json' });
+  const form = new FormData();
+  form.append('chat_id', chatId);
+  form.append('document', blob, `nastenka-backup-${today}.json`);
+  form.append('caption', `💾 Резервная копия дневника (${today})`);
+  form.append('disable_notification', 'true');
+
+  const url = `https://api.telegram.org/bot${encodeURIComponent(token)}/sendDocument`;
+  try {
+    const resp = await fetch(url, { method: 'POST', body: form });
+    if (!resp.ok) {
+      const errBody = await resp.text().catch(() => '');
+      return { ok: false, error: `Telegram ${resp.status}: ${errBody.slice(0, 120)}` };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'Ошибка сети при отправке файла в Telegram' };
   }
 }

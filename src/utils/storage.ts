@@ -1,8 +1,16 @@
 import { createEmptyTrackerData, DEFAULT_SETTINGS, DEFAULT_TEMPLATES } from '../data/demoData';
 import { DEFAULT_LOVE_NOTES, DEFAULT_PERSONALIZATION } from '../data/personalMessages';
 import type { BikeTimerState, TrackerData } from '../types/tracker';
+import {
+  clearIndexedDbBackups,
+  hasMeaningfulData,
+  loadLatestSnapshotRaw,
+  saveBackupToIndexedDb,
+} from './backupDb';
 
 const STORAGE_KEY = 'carely_nastenka_tracker_v1';
+const BACKUP_PREV_KEY = 'carely_nastenka_backup_prev_v1';
+const LAST_MANUAL_BACKUP_KEY = 'carely_last_manual_backup_v1';
 const TIMER_KEY = 'carely_nastenka_bike_timer_v1';
 
 export function loadTrackerData(): TrackerData {
@@ -16,11 +24,76 @@ export function loadTrackerData(): TrackerData {
   }
 }
 
-export function saveTrackerData(data: TrackerData): void {
+export function loadFallbackLocalBackup(): TrackerData | null {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    const raw = localStorage.getItem(BACKUP_PREV_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<TrackerData>;
+    const normalized = normalizeTrackerData(parsed);
+    return hasMeaningfulData(normalized) ? normalized : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function loadLatestBackupFromIndexedDb(): Promise<TrackerData | null> {
+  const snap = await loadLatestSnapshotRaw();
+  if (!snap?.data) return null;
+  const normalized = normalizeTrackerData(snap.data);
+  return hasMeaningfulData(normalized) ? normalized : null;
+}
+
+export function saveTrackerData(data: TrackerData, allowClear = false): void {
+  try {
+    const prevRaw = localStorage.getItem(STORAGE_KEY);
+    if (prevRaw && !allowClear && !hasMeaningfulData(data)) {
+      try {
+        const prevParsed = normalizeTrackerData(JSON.parse(prevRaw) as Partial<TrackerData>);
+        if (hasMeaningfulData(prevParsed)) {
+          localStorage.setItem(BACKUP_PREV_KEY, prevRaw);
+        }
+      } catch {
+        // Ignore malformed prev
+      }
+    }
+
+    const serialized = JSON.stringify(data);
+    localStorage.setItem(STORAGE_KEY, serialized);
+
+    if (hasMeaningfulData(data)) {
+      localStorage.setItem(BACKUP_PREV_KEY, serialized);
+      void saveBackupToIndexedDb(data);
+    }
   } catch {
     // Ignore storage quota errors gracefully
+  }
+}
+
+export async function clearAllStoredBackups(): Promise<void> {
+  try {
+    localStorage.removeItem(BACKUP_PREV_KEY);
+  } catch {
+    // Ignore
+  }
+  await clearIndexedDbBackups();
+}
+
+export function markManualBackupDone(): void {
+  try {
+    localStorage.setItem(LAST_MANUAL_BACKUP_KEY, String(Date.now()));
+  } catch {
+    // Ignore
+  }
+}
+
+export function getLastManualBackupAt(): number | null {
+  try {
+    const raw = localStorage.getItem(LAST_MANUAL_BACKUP_KEY);
+    if (!raw) return null;
+    const num = Number(raw);
+    return Number.isFinite(num) ? num : null;
+  } catch {
+    return null;
   }
 }
 
@@ -88,6 +161,11 @@ export function normalizeTrackerData(parsed: Partial<TrackerData>): TrackerData 
         lastSentAt:
           typeof settings.telegramShare?.lastSentAt === 'number'
             ? settings.telegramShare.lastSentAt
+            : undefined,
+        dailyJsonBackup: Boolean(settings.telegramShare?.dailyJsonBackup),
+        lastJsonBackupDate:
+          typeof settings.telegramShare?.lastJsonBackupDate === 'string'
+            ? settings.telegramShare.lastJsonBackupDate
             : undefined,
       },
       cycle: {

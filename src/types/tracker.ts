@@ -76,6 +76,8 @@ export interface TelegramShareSettings {
   chatId: string;
   autoSendOnSave: boolean;
   lastSentAt?: number;
+  dailyJsonBackup?: boolean;
+  lastJsonBackupDate?: string;
 }
 
 export interface CycleSettings {
