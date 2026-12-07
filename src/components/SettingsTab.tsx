@@ -10,6 +10,7 @@ import {
   HelpCircle,
   Moon,
   Plus,
+  RefreshCw,
   RotateCcw,
   Send,
   ShieldCheck,
@@ -1033,6 +1034,33 @@ export function SettingsTab({
             </div>
 
             <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    if ('caches' in window) {
+                      const keys = await caches.keys();
+                      await Promise.all(keys.map((k) => caches.delete(k)));
+                    }
+                    if ('serviceWorker' in navigator) {
+                      const regs = await navigator.serviceWorker.getRegistrations();
+                      await Promise.all(regs.map((r) => r.update()));
+                    }
+                  } catch {
+                    // ignore cache API errors
+                  }
+                  window.location.reload();
+                }}
+                className="flex w-full items-center justify-center gap-1.5 rounded-2xl py-2.5 text-xs font-semibold transition active:scale-95"
+                style={{
+                  backgroundColor: 'var(--accent-lavender-soft)',
+                  color: 'var(--accent-lavender)',
+                }}
+              >
+                <RefreshCw className="h-4 w-4" />
+                Обновить версию сайта (данные сохранятся)
+              </button>
+
               <button
                 type="button"
                 onClick={onStartTour}
