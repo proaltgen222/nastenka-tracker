@@ -1,7 +1,5 @@
-import type { DailyLog, FoodEntry, TrackerData } from '../types/tracker';
-import { generateId, getLocalDateStr } from './dateAndStats';
-
-export const HEALTH_SYNC_FOOD_NAME = 'итог из Здоровья / FatSecret';
+import type { DailyLog, DayNutritionOverride, TrackerData } from '../types/tracker';
+import { getLocalDateStr } from './dateAndStats';
 
 function parseDecimal(raw: string | null): number | undefined {
   if (!raw) return undefined;
@@ -56,33 +54,31 @@ export function applyHealthSyncFromSearch(
     updatedItems.push(`вода: ${Math.round(water)} мл`);
   }
 
-  let nextFoodEntries = data.foodEntries;
-  if (kcal !== undefined && kcal > 0) {
-    const roundedKcal = Math.round(kcal);
-    const existingIdx = data.foodEntries.findIndex(
-      (e) => e.date === targetDate && e.name === HEALTH_SYNC_FOOD_NAME,
-    );
-    const nextEntry: FoodEntry = {
-      id: existingIdx !== -1 ? data.foodEntries[existingIdx].id : generateId('hs'),
-      date: targetDate,
-      category: 'lunch',
-      name: HEALTH_SYNC_FOOD_NAME,
-      calories: roundedKcal,
-      protein: protein !== undefined && protein >= 0 ? Math.round(protein) : undefined,
-      fat: fat !== undefined && fat >= 0 ? Math.round(fat) : undefined,
-      carbs: carbs !== undefined && carbs >= 0 ? Math.round(carbs) : undefined,
-      createdAt:
-        existingIdx !== -1 ? data.foodEntries[existingIdx].createdAt : Date.now(),
-    };
+  const nextOverride: DayNutritionOverride = {
+    ...(currentLog.dayNutritionOverride ?? {}),
+  };
+  let hasNutritionUpdate = false;
 
-    if (existingIdx !== -1) {
-      nextFoodEntries = data.foodEntries.map((item, idx) =>
-        idx === existingIdx ? nextEntry : item,
-      );
-    } else {
-      nextFoodEntries = [...data.foodEntries, nextEntry];
-    }
-    updatedItems.push(`еда: ${roundedKcal} ккал`);
+  if (kcal !== undefined && kcal > 0) {
+    nextOverride.calories = Math.round(kcal);
+    hasNutritionUpdate = true;
+    updatedItems.push(`еда: ${Math.round(kcal)} ккал`);
+  }
+  if (protein !== undefined && protein >= 0) {
+    nextOverride.protein = Math.round(protein * 10) / 10;
+    hasNutritionUpdate = true;
+  }
+  if (fat !== undefined && fat >= 0) {
+    nextOverride.fat = Math.round(fat * 10) / 10;
+    hasNutritionUpdate = true;
+  }
+  if (carbs !== undefined && carbs >= 0) {
+    nextOverride.carbs = Math.round(carbs * 10) / 10;
+    hasNutritionUpdate = true;
+  }
+
+  if (hasNutritionUpdate) {
+    logPatch.dayNutritionOverride = nextOverride;
   }
 
   if (updatedItems.length === 0) return null;
@@ -99,7 +95,6 @@ export function applyHealthSyncFromSearch(
           date: targetDate,
         },
       },
-      foodEntries: nextFoodEntries,
     },
     updatedItems,
     targetDate,

@@ -151,8 +151,9 @@ export function BodyAndChartsTab({
   const caloriesChartData = useMemo(() => {
     const dates = getRollingDates(today, 14);
     return dates.map((d) => {
-      const { calories } = getDayCalories(data.foodEntries, d);
-      const isTasty = Boolean(data.dailyLogs[d]?.tastyDay);
+      const dayLog = data.dailyLogs[d];
+      const { calories } = getDayCalories(data.foodEntries, d, dayLog);
+      const isTasty = Boolean(dayLog?.tastyDay);
       return {
         date: formatShortDate(d),
         calories: isTasty ? 0 : calories,

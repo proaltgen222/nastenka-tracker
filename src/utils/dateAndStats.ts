@@ -97,7 +97,11 @@ export function getWeeklyWeightSummary(
   };
 }
 
-export function getDayCalories(foodEntries: FoodEntry[], dateStr: string): {
+export function getDayCalories(
+  foodEntries: FoodEntry[],
+  dateStr: string,
+  dailyLog?: DailyLog,
+): {
   calories: number;
   protein: number;
   fat: number;
@@ -115,11 +119,18 @@ export function getDayCalories(foodEntries: FoodEntry[], dateStr: string): {
     },
     { calories: 0, protein: 0, fat: 0, carbs: 0 },
   );
+
+  const ov = dailyLog?.dayNutritionOverride;
+  const finalCal = ov?.calories !== undefined ? ov.calories : totals.calories;
+  const finalProt = ov?.protein !== undefined ? ov.protein : totals.protein;
+  const finalFat = ov?.fat !== undefined ? ov.fat : totals.fat;
+  const finalCarbs = ov?.carbs !== undefined ? ov.carbs : totals.carbs;
+
   return {
-    calories: Math.round(totals.calories),
-    protein: Math.round(totals.protein),
-    fat: Math.round(totals.fat),
-    carbs: Math.round(totals.carbs),
+    calories: Math.round(finalCal),
+    protein: Number(finalProt.toFixed(1)),
+    fat: Number(finalFat.toFixed(1)),
+    carbs: Number(finalCarbs.toFixed(1)),
   };
 }
 
@@ -192,10 +203,11 @@ export function getRollingAverageCalories(
   foodEntries: FoodEntry[],
   anchorDate: string,
   days = 7,
+  dailyLogs?: Record<string, DailyLog>,
 ): { avg: number | null; loggedDays: number } {
   const dates = getRollingDates(anchorDate, days);
   const totals = dates
-    .map((d) => getDayCalories(foodEntries, d).calories)
+    .map((d) => getDayCalories(foodEntries, d, dailyLogs?.[d]).calories)
     .filter((kcal) => kcal > 0);
 
   if (totals.length === 0) return { avg: null, loggedDays: 0 };

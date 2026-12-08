@@ -17,6 +17,7 @@ import {
 import { useMemo, useRef, useState } from 'react';
 import type {
   DailyLog,
+  DayNutritionOverride,
   FoodEntry,
   FoodTemplate,
   MealCategory,
@@ -63,11 +64,25 @@ const HOME_HELPERS = [
   { label: '+60 сладкий чай/кофе', namePart: 'сладкий чай/кофе', kcal: 60, fat: 0, carbs: 15 },
 ];
 
-function parseOptionalInt(raw: string): number | undefined {
-  const cleaned = raw.replace(/\D/g, '');
-  if (!cleaned) return undefined;
-  const n = parseInt(cleaned, 10);
-  return Number.isNaN(n) ? undefined : n;
+function sanitizeDecimalInput(raw: string): string {
+  const replaced = raw.replace(/[^\d.,]/g, '');
+  const parts = replaced.split(/[.,]/);
+  if (parts.length <= 1) return replaced;
+  const sep = replaced.includes(',') ? ',' : '.';
+  return `${parts[0]}${sep}${parts.slice(1).join('').slice(0, 1)}`;
+}
+
+function parseOptionalDecimal(raw: string): number | undefined {
+  const normalized = raw.replace(',', '.').trim();
+  if (!normalized) return undefined;
+  const n = Number(normalized);
+  if (!Number.isFinite(n) || n < 0) return undefined;
+  return Math.round(n * 10) / 10;
+}
+
+function formatDecimalForInput(val: number | undefined): string {
+  if (val === undefined) return '';
+  return String(val).replace('.', ',');
 }
 
 export function FoodTab({
@@ -83,6 +98,7 @@ export function FoodTab({
 }: FoodTabProps) {
   const dayLog = data.dailyLogs[selectedDate];
   const isTastyDay = Boolean(dayLog?.tastyDay);
+  const existingOverride = dayLog?.dayNutritionOverride;
 
   const [mode, setMode] = useState<FoodMode>('manual');
   const [category, setCategory] = useState<MealCategory>('breakfast');
@@ -106,11 +122,15 @@ export function FoodTab({
   const [scannerOpen, setScannerOpen] = useState(false);
   const searchAbortRef = useRef<AbortController | null>(null);
 
-  // FatSecret quick total + CSV import
-  const [fsCalories, setFsCalories] = useState('');
-  const [fsProtein, setFsProtein] = useState('');
-  const [fsFat, setFsFat] = useState('');
-  const [fsCarbs, setFsCarbs] = useState('');
+  // Day summary / FatSecret override (does NOT add duplicate calories!)
+  const [fsCalories, setFsCalories] = useState(
+    existingOverride?.calories !== undefined ? String(existingOverride.calories) : '',
+  );
+  const [fsProtein, setFsProtein] = useState(
+    formatDecimalForInput(existingOverride?.protein),
+  );
+  const [fsFat, setFsFat] = useState(formatDecimalForInput(existingOverride?.fat));
+  const [fsCarbs, setFsCarbs] = useState(formatDecimalForInput(existingOverride?.carbs));
   const [toast, setToast] = useState<string | null>(null);
   const csvInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -127,8 +147,13 @@ export function FoodTab({
     protein: todayProtein,
     fat: todayFat,
     carbs: todayCarbs,
-  } = getDayCalories(data.foodEntries, selectedDate);
-  const { avg: avg7d } = getRollingAverageCalories(data.foodEntries, selectedDate, 7);
+  } = getDayCalories(data.foodEntries, selectedDate, dayLog);
+  const { avg: avg7d } = getRollingAverageCalories(
+    data.foodEntries,
+    selectedDate,
+    7,
+    data.dailyLogs,
+  );
 
   const recentFoods = useMemo(() => {
     const seen = new Set<string>();
@@ -176,12 +201,12 @@ export function FoodTab({
     const currentKcal = parseInt(calories, 10) || 0;
     setCalories(String(currentKcal + chip.kcal));
     if (chip.fat > 0) {
-      const curFat = parseInt(fat, 10) || 0;
-      setFat(String(curFat + chip.fat));
+      const curFat = parseOptionalDecimal(fat) ?? 0;
+      setFat(formatDecimalForInput(Math.round((curFat + chip.fat) * 10) / 10));
     }
     if (chip.carbs > 0) {
-      const curCarbs = parseInt(carbs, 10) || 0;
-      setCarbs(String(curCarbs + chip.carbs));
+      const curCarbs = parseOptionalDecimal(carbs) ?? 0;
+      setCarbs(formatDecimalForInput(Math.round((curCarbs + chip.carbs) * 10) / 10));
     }
     if (!name.trim()) {
       setName(chip.namePart);
@@ -196,9 +221,9 @@ export function FoodTab({
     const kcalNum = parseInt(calories, 10);
     if (!name.trim() || Number.isNaN(kcalNum) || kcalNum <= 0) return;
 
-    const cleanProtein = parseOptionalInt(protein);
-    const cleanFat = parseOptionalInt(fat);
-    const cleanCarbs = parseOptionalInt(carbs);
+    const cleanProtein = parseOptionalDecimal(protein);
+    const cleanFat = parseOptionalDecimal(fat);
+    const cleanCarbs = parseOptionalDecimal(carbs);
 
     if (editingId) {
       const existing = data.foodEntries.find((item) => item.id === editingId);
@@ -269,9 +294,9 @@ export function FoodTab({
     setCategory(entry.category);
     setName(entry.name);
     setCalories(String(entry.calories));
-    setProtein(entry.protein !== undefined ? String(entry.protein) : '');
-    setFat(entry.fat !== undefined ? String(entry.fat) : '');
-    setCarbs(entry.carbs !== undefined ? String(entry.carbs) : '');
+    setProtein(formatDecimalForInput(entry.protein));
+    setFat(formatDecimalForInput(entry.fat));
+    setCarbs(formatDecimalForInput(entry.carbs));
     if (
       entry.protein !== undefined ||
       entry.fat !== undefined ||
@@ -337,15 +362,15 @@ export function FoodTab({
     : 0;
   const computedProtein =
     selectedOff?.proteinPer100g !== undefined
-      ? Math.round((selectedOff.proteinPer100g * gramsNum) / 100)
+      ? Math.round((selectedOff.proteinPer100g * gramsNum) / 10) / 10
       : undefined;
   const computedFat =
     selectedOff?.fatPer100g !== undefined
-      ? Math.round((selectedOff.fatPer100g * gramsNum) / 100)
+      ? Math.round((selectedOff.fatPer100g * gramsNum) / 10) / 10
       : undefined;
   const computedCarbs =
     selectedOff?.carbsPer100g !== undefined
-      ? Math.round((selectedOff.carbsPer100g * gramsNum) / 100)
+      ? Math.round((selectedOff.carbsPer100g * gramsNum) / 10) / 10
       : undefined;
 
   const handleAddSelectedOff = () => {
@@ -370,26 +395,38 @@ export function FoodTab({
     showNotice(`Добавлено: ${label}`);
   };
 
-  const handleAddFatSecretSummary = (e: React.FormEvent) => {
+  const handleSaveDayOverride = (e: React.FormEvent) => {
     e.preventDefault();
-    const kcal = parseInt(fsCalories.replace(/\D/g, ''), 10);
-    if (Number.isNaN(kcal) || kcal <= 0) return;
-    onAddFood({
-      id: generateId('fs-day'),
-      date: selectedDate,
-      category: 'lunch',
-      name: 'итог дня (FatSecret)',
-      calories: kcal,
-      protein: parseOptionalInt(fsProtein),
-      fat: parseOptionalInt(fsFat),
-      carbs: parseOptionalInt(fsCarbs),
-      createdAt: Date.now(),
-    });
+    const kcal = fsCalories.trim() ? parseInt(fsCalories.replace(/\D/g, ''), 10) : undefined;
+    const prot = parseOptionalDecimal(fsProtein);
+    const f = parseOptionalDecimal(fsFat);
+    const c = parseOptionalDecimal(fsCarbs);
+
+    const nextOverride: DayNutritionOverride = {};
+    if (kcal !== undefined && !Number.isNaN(kcal) && kcal >= 0) {
+      nextOverride.calories = kcal;
+    }
+    if (prot !== undefined) nextOverride.protein = prot;
+    if (f !== undefined) nextOverride.fat = f;
+    if (c !== undefined) nextOverride.carbs = c;
+
+    if (Object.keys(nextOverride).length === 0) {
+      onUpdateDailyLog(selectedDate, { dayNutritionOverride: undefined });
+      showNotice('Итог дня сброшен — считаются блюда');
+      return;
+    }
+
+    onUpdateDailyLog(selectedDate, { dayNutritionOverride: nextOverride });
+    showNotice('Итог КБЖУ за день сохранён (без дублирования блюд)');
+  };
+
+  const handleClearDayOverride = () => {
+    onUpdateDailyLog(selectedDate, { dayNutritionOverride: undefined });
     setFsCalories('');
     setFsProtein('');
     setFsFat('');
     setFsCarbs('');
-    showNotice('Итог дня из FatSecret добавлен');
+    showNotice('Итог дня удалён — считаются записи блюд');
   };
 
   const handleImportCsvFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -416,7 +453,7 @@ export function FoodTab({
             (totalSkipped > 0 ? ` (дублей: ${totalSkipped})` : ''),
         );
       } else if (totalSkipped > 0) {
-        showNotice('Все записи из выбранных файлов уже есть в дневнике');
+        showNotice('Все записи из выбранных CSV уже есть в дневнике');
       } else {
         showNotice('Не нашлись блюда с калориями — проверь файл экспорта FatSecret');
       }
@@ -428,6 +465,12 @@ export function FoodTab({
   };
 
   const totalQuickChips = data.foodTemplates.length + recentFoods.length;
+  const hasOverride =
+    existingOverride &&
+    (existingOverride.calories !== undefined ||
+      existingOverride.protein !== undefined ||
+      existingOverride.fat !== undefined ||
+      existingOverride.carbs !== undefined);
 
   return (
     <div className="space-y-3.5">
@@ -455,32 +498,58 @@ export function FoodTab({
             </div>
           </div>
         ) : (
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                Сегодня
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  Сегодня
+                </div>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>
+                    {todayCalories} ккал
+                  </span>
+                  <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    / {data.settings.calorieGoal}
+                  </span>
+                </div>
+                <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                  Б {todayProtein} г · Ж {todayFat} г · У {todayCarbs} г
+                </div>
               </div>
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>
-                  {todayCalories} ккал
-                </span>
-                <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  / {data.settings.calorieGoal}
-                </span>
-              </div>
-              <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-                Б {todayProtein} г · Ж {todayFat} г · У {todayCarbs} г
+
+              <div className="text-right">
+                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  Среднее 7 дн
+                </div>
+                <div className="text-lg font-bold" style={{ color: 'var(--accent-mint)' }}>
+                  {avg7d !== null ? `${avg7d} ккал` : '—'}
+                </div>
               </div>
             </div>
 
-            <div className="text-right">
-              <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                Среднее 7 дн
+            {hasOverride && (
+              <div
+                className="flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-[11px]"
+                style={{
+                  backgroundColor: 'var(--accent-lavender-soft)',
+                  color: 'var(--accent-lavender)',
+                }}
+              >
+                <span>Итог дня задан вручную</span>
+                <div className="flex items-center gap-2 font-semibold">
+                  <button type="button" onClick={() => setMode('fatsecret')}>
+                    Изменить
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleClearDayOverride}
+                    style={{ color: 'var(--accent-peach)' }}
+                  >
+                    Удалить
+                  </button>
+                </div>
               </div>
-              <div className="text-lg font-bold" style={{ color: 'var(--accent-mint)' }}>
-                {avg7d !== null ? `${avg7d} ккал` : '—'}
-              </div>
-            </div>
+            )}
           </div>
         )}
 
@@ -529,7 +598,7 @@ export function FoodTab({
             [
               { id: 'manual', label: 'Записать' },
               { id: 'barcode', label: 'Штрихкод' },
-              { id: 'fatsecret', label: 'FatSecret' },
+              { id: 'fatsecret', label: 'Итог / FS' },
             ] as const
           ).map((m) => {
             const active = mode === m.id;
@@ -654,26 +723,26 @@ export function FoodTab({
                   <div className="grid grid-cols-3 gap-2">
                     <input
                       type="text"
-                      inputMode="numeric"
+                      inputMode="decimal"
                       placeholder="Б (г)"
                       value={protein}
-                      onChange={(e) => setProtein(e.target.value.replace(/\D/g, ''))}
+                      onChange={(e) => setProtein(sanitizeDecimalInput(e.target.value))}
                       className="app-input rounded-xl px-2.5 py-1.5 text-center"
                     />
                     <input
                       type="text"
-                      inputMode="numeric"
+                      inputMode="decimal"
                       placeholder="Ж (г)"
                       value={fat}
-                      onChange={(e) => setFat(e.target.value.replace(/\D/g, ''))}
+                      onChange={(e) => setFat(sanitizeDecimalInput(e.target.value))}
                       className="app-input rounded-xl px-2.5 py-1.5 text-center"
                     />
                     <input
                       type="text"
-                      inputMode="numeric"
+                      inputMode="decimal"
                       placeholder="У (г)"
                       value={carbs}
-                      onChange={(e) => setCarbs(e.target.value.replace(/\D/g, ''))}
+                      onChange={(e) => setCarbs(sanitizeDecimalInput(e.target.value))}
                       className="app-input rounded-xl px-2.5 py-1.5 text-center"
                     />
                   </div>
@@ -949,17 +1018,17 @@ export function FoodTab({
           </div>
         )}
 
-        {/* Mode 3: FatSecret Summary + Multi-CSV Import */}
+        {/* Mode 3: Day Summary Override + FatSecret CSV Import */}
         {mode === 'fatsecret' && (
           <div className="animate-tab-enter space-y-3">
-            <form onSubmit={handleAddFatSecretSummary} className="space-y-2.5">
-              <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                Быстро перенести итог дня из FatSecret:
+            <form onSubmit={handleSaveDayOverride} className="space-y-2.5">
+              <div className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                Запиши итог КБЖУ за день — калории <strong>не плюсуются</strong> к блюдам, а заменяют итог. Если оставить Ккал пустым, возьмётся сумма из твоих блюд.
               </div>
               <input
                 type="text"
                 inputMode="numeric"
-                placeholder="Ккал за день"
+                placeholder="Ккал за день (опц., если уже есть в блюдах)"
                 value={fsCalories}
                 onChange={(e) => setFsCalories(e.target.value.replace(/\D/g, ''))}
                 className="app-input w-full rounded-xl px-3 py-2"
@@ -967,40 +1036,51 @@ export function FoodTab({
               <div className="grid grid-cols-3 gap-2">
                 <input
                   type="text"
-                  inputMode="numeric"
+                  inputMode="decimal"
                   placeholder="Б (г)"
                   value={fsProtein}
-                  onChange={(e) => setFsProtein(e.target.value.replace(/\D/g, ''))}
+                  onChange={(e) => setFsProtein(sanitizeDecimalInput(e.target.value))}
                   className="app-input rounded-xl px-2.5 py-1.5 text-center"
                 />
                 <input
                   type="text"
-                  inputMode="numeric"
+                  inputMode="decimal"
                   placeholder="Ж (г)"
                   value={fsFat}
-                  onChange={(e) => setFsFat(e.target.value.replace(/\D/g, ''))}
+                  onChange={(e) => setFsFat(sanitizeDecimalInput(e.target.value))}
                   className="app-input rounded-xl px-2.5 py-1.5 text-center"
                 />
                 <input
                   type="text"
-                  inputMode="numeric"
+                  inputMode="decimal"
                   placeholder="У (г)"
                   value={fsCarbs}
-                  onChange={(e) => setFsCarbs(e.target.value.replace(/\D/g, ''))}
+                  onChange={(e) => setFsCarbs(sanitizeDecimalInput(e.target.value))}
                   className="app-input rounded-xl px-2.5 py-1.5 text-center"
                 />
               </div>
-              <button
-                type="submit"
-                disabled={!fsCalories.trim()}
-                className="w-full rounded-xl py-2.5 text-xs font-semibold disabled:opacity-40"
-                style={{
-                  backgroundColor: 'var(--accent-peach)',
-                  color: '#15131b',
-                }}
-              >
-                Записать итогом дня
-              </button>
+              <div className="flex gap-2">
+                <button
+                  type="submit"
+                  className="flex-1 rounded-xl py-2.5 text-xs font-semibold transition active:scale-95"
+                  style={{
+                    backgroundColor: 'var(--accent-peach)',
+                    color: '#15131b',
+                  }}
+                >
+                  Сохранить итог дня
+                </button>
+                {hasOverride && (
+                  <button
+                    type="button"
+                    onClick={handleClearDayOverride}
+                    className="app-elevated rounded-xl px-3.5 py-2.5 text-xs font-medium"
+                    style={{ color: 'var(--accent-peach)' }}
+                  >
+                    Удалить
+                  </button>
+                )}
+              </div>
             </form>
 
             <div className="space-y-1.5 border-t pt-3" style={{ borderColor: 'var(--border-subtle)' }}>

@@ -80,8 +80,13 @@ export function DashboardTab({
   const greeting = getGreetingForMoment(personalization.herNames, selectedDate, hour);
 
   const weightSummary = getWeeklyWeightSummary(data.dailyLogs, selectedDate);
-  const { calories, protein, fat, carbs } = getDayCalories(data.foodEntries, selectedDate);
-  const { avg: avgCalories7d } = getRollingAverageCalories(data.foodEntries, selectedDate, 7);
+  const { calories, protein, fat, carbs } = getDayCalories(data.foodEntries, selectedDate, log);
+  const { avg: avgCalories7d } = getRollingAverageCalories(
+    data.foodEntries,
+    selectedDate,
+    7,
+    data.dailyLogs,
+  );
   const weekWorkoutsCount = getWeekBikeCount(data.bikeWorkouts, selectedDate);
 
   const steps = log.steps ?? 0;

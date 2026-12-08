@@ -166,7 +166,7 @@ function parseNumberCell(raw: string | undefined): number | undefined {
 
 function roundMacro(val: number | undefined): number | undefined {
   if (val === undefined || val < 0) return undefined;
-  return Math.round(val);
+  return Math.round(val * 10) / 10;
 }
 
 export interface FatSecretImportResult {

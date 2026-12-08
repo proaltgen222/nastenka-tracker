@@ -579,6 +579,7 @@ export function App() {
         {activeTab === 'food' && (
           <div key={`tab-food-${selectedDate}`} className="animate-tab-enter">
             <FoodTab
+              key={selectedDate}
               data={data}
               selectedDate={selectedDate}
               onAddFood={addFoodEntry}

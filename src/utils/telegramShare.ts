@@ -19,8 +19,13 @@ const MOOD_LABELS: Record<string, string> = {
 export function buildTelegramDaySummary(data: TrackerData, dateStr: string): string {
   const log = data.dailyLogs[dateStr];
   const dayMeals = data.foodEntries.filter((f) => f.date === dateStr);
-  const { calories, protein, fat, carbs } = getDayCalories(data.foodEntries, dateStr);
-  const { avg: avgCal7d } = getRollingAverageCalories(data.foodEntries, dateStr, 7);
+  const { calories, protein, fat, carbs } = getDayCalories(data.foodEntries, dateStr, log);
+  const { avg: avgCal7d } = getRollingAverageCalories(
+    data.foodEntries,
+    dateStr,
+    7,
+    data.dailyLogs,
+  );
   const weightSummary = getWeeklyWeightSummary(data.dailyLogs, dateStr);
   const weekWorkouts = getWeekBikeCount(data.bikeWorkouts, dateStr);
   const dayWorkouts = data.bikeWorkouts.filter((b) => b.date === dateStr);

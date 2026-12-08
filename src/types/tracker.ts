@@ -36,6 +36,13 @@ export interface BikeWorkout {
   createdAt: number;
 }
 
+export interface DayNutritionOverride {
+  calories?: number;
+  protein?: number;
+  fat?: number;
+  carbs?: number;
+}
+
 export interface DailyLog {
   date: string; // YYYY-MM-DD
   steps?: number;
@@ -47,6 +54,7 @@ export interface DailyLog {
   cycleDay?: boolean;
   cyclePhase?: 'none' | 'pms' | 'period';
   tastyDay?: boolean;
+  dayNutritionOverride?: DayNutritionOverride;
 }
 
 export interface MeasurementEntry {
