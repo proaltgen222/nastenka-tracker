@@ -8,6 +8,7 @@ import {
   FileSpreadsheet,
   Heart,
   HelpCircle,
+  Lock,
   Moon,
   Plus,
   RefreshCw,
@@ -75,6 +76,13 @@ export function SettingsTab({
   const [sendingNow, setSendingNow] = useState(false);
   const [sendingBackup, setSendingBackup] = useState(false);
   const [snapshots, setSnapshots] = useState<BackupSnapshot[]>([]);
+
+  const hasBotConfig = Boolean(
+    settings.telegramShare.botToken.trim() && settings.telegramShare.chatId.trim(),
+  );
+  const [editingBotConfig, setEditingBotConfig] = useState(!hasBotConfig);
+  const [botTokenDraft, setBotTokenDraft] = useState(settings.telegramShare.botToken);
+  const [chatIdDraft, setChatIdDraft] = useState(settings.telegramShare.chatId);
 
   useEffect(() => {
     if (!openBackup) return;
@@ -743,6 +751,93 @@ export function SettingsTab({
               </p>
             </div>
 
+            {hasBotConfig && !editingBotConfig ? (
+              <div className="app-elevated flex items-center justify-between gap-2 rounded-2xl p-3">
+                <div className="flex items-center gap-2">
+                  <Lock className="h-4 w-4 shrink-0" style={{ color: 'var(--accent-mint)' }} />
+                  <span className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
+                    Бот подключён (хранится только на этом телефоне)
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBotTokenDraft(settings.telegramShare.botToken);
+                    setChatIdDraft(settings.telegramShare.chatId);
+                    setEditingBotConfig(true);
+                  }}
+                  className="shrink-0 text-xs font-medium"
+                  style={{ color: 'var(--accent-lavender)' }}
+                >
+                  Изменить
+                </button>
+              </div>
+            ) : (
+              <div className="app-elevated space-y-2.5 rounded-2xl p-3">
+                <div>
+                  <label className="mb-1 block text-xs" style={{ color: 'var(--text-secondary)' }}>
+                    Telegram Bot Token
+                  </label>
+                  <input
+                    type="password"
+                    placeholder="123456789:AA..."
+                    value={botTokenDraft}
+                    onChange={(e) => setBotTokenDraft(e.target.value)}
+                    className="app-input w-full rounded-xl px-3 py-2"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs" style={{ color: 'var(--text-secondary)' }}>
+                    Telegram Chat ID
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="Например, 1059985056"
+                    value={chatIdDraft}
+                    onChange={(e) => setChatIdDraft(e.target.value.trim())}
+                    className="app-input w-full rounded-xl px-3 py-2"
+                  />
+                </div>
+
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={!botTokenDraft.trim() || !chatIdDraft.trim()}
+                    onClick={() => {
+                      onUpdateSettings({
+                        telegramShare: {
+                          ...settings.telegramShare,
+                          botToken: botTokenDraft.trim(),
+                          chatId: chatIdDraft.trim(),
+                        },
+                      });
+                      setEditingBotConfig(false);
+                      showToast('Бот сохранён локально на этом устройстве');
+                    }}
+                    className="flex-1 rounded-xl py-2 text-xs font-semibold transition active:scale-95 disabled:opacity-40"
+                    style={{
+                      backgroundColor: 'var(--accent-mint)',
+                      color: '#15131b',
+                    }}
+                  >
+                    Сохранить подключение
+                  </button>
+                  {hasBotConfig && (
+                    <button
+                      type="button"
+                      onClick={() => setEditingBotConfig(false)}
+                      className="rounded-xl px-3 py-2 text-xs"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      Отмена
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
             <div className="app-elevated flex items-center justify-between gap-3 rounded-2xl p-3">
               <div>
                 <div className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
@@ -930,6 +1025,11 @@ export function SettingsTab({
                 <Download className="h-3.5 w-3.5" />
                 {sendingBackup ? 'Отправляю файл...' : 'Отправить файл-бэкап (JSON) в Telegram сейчас'}
               </button>
+              {!hasBotConfig && (
+                <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  Сначала введи новый Bot Token и Chat ID в разделе «Делиться дневником (Telegram)».
+                </p>
+              )}
             </div>
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">

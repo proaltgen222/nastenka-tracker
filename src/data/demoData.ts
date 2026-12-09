@@ -20,8 +20,8 @@ export const DEFAULT_SETTINGS: TrackerSettings = {
   personalization: DEFAULT_PERSONALIZATION,
   telegramShare: {
     enabled: false,
-    botToken: '9121515258:AAFEHLy4a100Lr72Nxca2pfFHtt4uLn-jn8',
-    chatId: '1059985056',
+    botToken: '',
+    chatId: '',
     autoSendOnSave: true,
     dailyJsonBackup: false,
   },

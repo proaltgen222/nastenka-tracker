@@ -126,6 +126,16 @@ export function normalizeTrackerData(parsed: Partial<TrackerData>): TrackerData 
       ? rawCycle.lastPeriodStart
       : undefined;
 
+  const rawTgToken =
+    typeof settings.telegramShare?.botToken === 'string'
+      ? settings.telegramShare.botToken.trim()
+      : '';
+  const safeTgToken = rawTgToken.startsWith('9121515258:') ? '' : rawTgToken;
+  const rawTgChatId =
+    typeof settings.telegramShare?.chatId === 'string'
+      ? settings.telegramShare.chatId.trim()
+      : '';
+
   return {
     version: 3,
     settings: {
@@ -152,8 +162,8 @@ export function normalizeTrackerData(parsed: Partial<TrackerData>): TrackerData 
       },
       telegramShare: {
         enabled: Boolean(settings.telegramShare?.enabled),
-        botToken: DEFAULT_SETTINGS.telegramShare.botToken,
-        chatId: DEFAULT_SETTINGS.telegramShare.chatId,
+        botToken: safeTgToken,
+        chatId: rawTgChatId,
         autoSendOnSave:
           settings.telegramShare?.autoSendOnSave !== undefined
             ? Boolean(settings.telegramShare.autoSendOnSave)
