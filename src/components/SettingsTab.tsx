@@ -284,18 +284,64 @@ export function SettingsTab({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <label className="mb-1 block text-xs" style={{ color: 'var(--text-secondary)' }}>
-              Калории / день
+              Коридор калорий / день (от – до)
             </label>
-            <input
-              type="text"
-              inputMode="numeric"
-              value={settings.calorieGoal}
-              onChange={(e) => {
-                const v = parseInt(e.target.value.replace(/\D/g, ''), 10);
-                if (!Number.isNaN(v) && v > 0) onUpdateSettings({ calorieGoal: v });
-              }}
-              className="app-input w-full rounded-xl px-3 py-2"
-            />
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                inputMode="numeric"
+                value={settings.calorieGoalMin ?? Math.max(1000, settings.calorieGoal - 150)}
+                onChange={(e) => {
+                  const v = parseInt(e.target.value.replace(/\D/g, ''), 10);
+                  if (!Number.isNaN(v) && v > 0) onUpdateSettings({ calorieGoalMin: v });
+                }}
+                className="app-input w-full rounded-xl px-3 py-2"
+                aria-label="Минимум калорий"
+              />
+              <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                –
+              </span>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={settings.calorieGoal}
+                onChange={(e) => {
+                  const v = parseInt(e.target.value.replace(/\D/g, ''), 10);
+                  if (!Number.isNaN(v) && v > 0) onUpdateSettings({ calorieGoal: v });
+                }}
+                className="app-input w-full rounded-xl px-3 py-2"
+                aria-label="Максимум калорий"
+              />
+            </div>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {[
+                { label: '1 нед: 1200–1300', min: 1200, max: 1300 },
+                { label: '2 нед: 1250–1350', min: 1250, max: 1350 },
+                { label: '3 нед: 1300–1400', min: 1300, max: 1400 },
+              ].map((preset) => {
+                const active =
+                  (settings.calorieGoalMin ?? Math.max(1000, settings.calorieGoal - 150)) ===
+                    preset.min && settings.calorieGoal === preset.max;
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({ calorieGoalMin: preset.min, calorieGoal: preset.max })
+                    }
+                    className="rounded-lg px-2 py-1 text-[11px] font-medium transition"
+                    style={{
+                      backgroundColor: active
+                        ? 'var(--accent-mint-soft)'
+                        : 'var(--bg-elevated)',
+                      color: active ? 'var(--accent-mint)' : 'var(--text-secondary)',
+                    }}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div>

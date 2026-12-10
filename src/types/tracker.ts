@@ -4,6 +4,8 @@ export type MealCategory = 'breakfast' | 'lunch' | 'dinner' | 'snack' | 'drink';
 
 export type MoodType = 'calm' | 'happy' | 'tired' | 'anxious';
 
+export type CravingType = 'none' | 'sweet' | 'hungry';
+
 export interface FoodEntry {
   id: string;
   date: string; // YYYY-MM-DD
@@ -51,6 +53,7 @@ export interface DailyLog {
   sleepHours?: number;
   energy?: number; // 1..5
   mood?: MoodType;
+  craving?: CravingType;
   cycleDay?: boolean;
   cyclePhase?: 'none' | 'pms' | 'period';
   tastyDay?: boolean;
@@ -96,6 +99,7 @@ export interface CycleSettings {
 }
 
 export interface TrackerSettings {
+  calorieGoalMin?: number;
   calorieGoal: number;
   stepGoal: number;
   waterGoalMl: number;

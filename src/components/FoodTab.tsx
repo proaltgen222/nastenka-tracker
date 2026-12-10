@@ -509,7 +509,8 @@ export function FoodTab({
                     {todayCalories} ккал
                   </span>
                   <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                    / {data.settings.calorieGoal}
+                    / {data.settings.calorieGoalMin ?? Math.max(1000, data.settings.calorieGoal - 150)}–
+                    {data.settings.calorieGoal}
                   </span>
                 </div>
                 <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>

@@ -7,6 +7,7 @@ import {
   Dumbbell,
   Footprints,
   Heart,
+  MessageCircleHeart,
   Moon,
   Pencil,
   Scale,
@@ -15,7 +16,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { getGreetingForMoment } from '../data/personalMessages';
-import type { DailyLog, MoodType, TabId, TrackerData } from '../types/tracker';
+import type { CravingType, DailyLog, MoodType, TabId, TrackerData } from '../types/tracker';
 import {
   getCycleStatusForDate,
   getDayCalories,
@@ -97,8 +98,13 @@ export function DashboardTab({
   const waterPct = Math.min(100, Math.round((waterMl / waterGoalMl) * 100));
 
   const isTastyDay = Boolean(log.tastyDay);
+  const calorieGoalMin =
+    settings.calorieGoalMin && settings.calorieGoalMin < settings.calorieGoal
+      ? settings.calorieGoalMin
+      : Math.max(1000, settings.calorieGoal - 150);
   const caloriePct = Math.min(100, Math.round((calories / settings.calorieGoal) * 100));
   const isOverCalorieGoal = !isTastyDay && calories > settings.calorieGoal;
+  const isBelowCalorieMin = !isTastyDay && calories > 0 && calories < calorieGoalMin;
 
   const cycleStatus = getCycleStatusForDate(selectedDate, log, settings.cycle);
   const isCheckinExpanded = forceExpandCheckin || checkinOpen;
@@ -164,6 +170,45 @@ export function DashboardTab({
           записка
         </span>
       </button>
+
+      {/* Prominent link to «рядом» ephemeral chat */}
+      <a
+        href="https://whisper-2k21.netlify.app"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="app-card flex w-full items-center justify-between gap-3 rounded-3xl px-4 py-3.5 text-left transition active:scale-[0.98]"
+        style={{
+          background:
+            'linear-gradient(135deg, var(--accent-peach-soft), var(--accent-lavender-soft))',
+          border: '1px solid var(--accent-peach)',
+        }}
+      >
+        <div className="flex min-w-0 items-center gap-3">
+          <div
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl"
+            style={{ backgroundColor: 'var(--bg-card)' }}
+          >
+            <MessageCircleHeart className="h-5 w-5" style={{ color: 'var(--accent-peach)' }} />
+          </div>
+          <div className="min-w-0">
+            <div className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+              написать ванечке 🩷
+            </div>
+            <div className="truncate text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+              открыть «рядом» — уведомления без сохранения
+            </div>
+          </div>
+        </div>
+        <span
+          className="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold"
+          style={{
+            backgroundColor: 'var(--bg-card)',
+            color: 'var(--accent-peach)',
+          }}
+        >
+          открыть →
+        </span>
+      </a>
 
       {/* Clean 2x2 Bento Grid */}
       <div className="grid grid-cols-2 gap-3">
@@ -251,7 +296,7 @@ export function DashboardTab({
                   {calories}
                 </span>
                 <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  / {settings.calorieGoal}
+                  / {calorieGoalMin}–{settings.calorieGoal}
                 </span>
               </div>
 
@@ -265,7 +310,9 @@ export function DashboardTab({
                     width: `${caloriePct}%`,
                     backgroundColor: isOverCalorieGoal
                       ? 'var(--accent-lavender)'
-                      : 'var(--accent-mint)',
+                      : isBelowCalorieMin
+                        ? 'var(--accent-peach)'
+                        : 'var(--accent-mint)',
                   }}
                 />
               </div>
@@ -641,6 +688,69 @@ export function DashboardTab({
                   <span>обнимаю тебя крепко. нажми, если хочется тёплую записку</span>
                   <Heart className="h-4 w-4 shrink-0 fill-current" />
                 </button>
+              )}
+            </div>
+
+            {/* Craving / Hunger quick check-in */}
+            <div>
+              <label className="mb-2 block text-xs" style={{ color: 'var(--text-secondary)' }}>
+                Как с аппетитом сейчас?
+              </label>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { id: 'none', label: 'спокойно' },
+                    { id: 'sweet', label: 'на сладкое' },
+                    { id: 'hungry', label: 'голодно' },
+                  ] as const
+                ).map((opt) => {
+                  const active = (log.craving ?? 'none') === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        onUpdateDailyLog(selectedDate, {
+                          craving: opt.id as CravingType,
+                        })
+                      }
+                      className="rounded-xl py-2 text-xs font-medium transition active:scale-95"
+                      style={{
+                        backgroundColor: active
+                          ? 'var(--accent-peach-soft)'
+                          : 'var(--bg-elevated)',
+                        color: active ? 'var(--accent-peach)' : 'var(--text-secondary)',
+                        border: active
+                          ? '1px solid var(--accent-peach)'
+                          : '1px solid transparent',
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {(log.craving === 'sweet' || log.craving === 'hungry') && (
+                <div
+                  className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 text-xs"
+                  style={{
+                    backgroundColor: 'var(--accent-peach-soft)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  <span>
+                    сначала поешь белка или обычной еды и попей тёплого чая — не терпи до срыва 🩷
+                  </span>
+                  <a
+                    href="https://whisper-2k21.netlify.app"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold underline underline-offset-2"
+                    style={{ color: 'var(--accent-peach)' }}
+                  >
+                    написать в «рядом» →
+                  </a>
+                </div>
               )}
             </div>
 

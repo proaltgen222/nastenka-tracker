@@ -136,10 +136,19 @@ export function normalizeTrackerData(parsed: Partial<TrackerData>): TrackerData 
       ? settings.telegramShare.chatId.trim()
       : '';
 
+  const normalizedCalorieGoal =
+    Number(settings.calorieGoal) > 0 ? Number(settings.calorieGoal) : DEFAULT_SETTINGS.calorieGoal;
+  const rawCalorieGoalMin = Number(settings.calorieGoalMin);
+  const normalizedCalorieGoalMin =
+    rawCalorieGoalMin > 0 && rawCalorieGoalMin < normalizedCalorieGoal
+      ? rawCalorieGoalMin
+      : Math.max(1000, normalizedCalorieGoal - 150);
+
   return {
     version: 3,
     settings: {
-      calorieGoal: Number(settings.calorieGoal) > 0 ? Number(settings.calorieGoal) : DEFAULT_SETTINGS.calorieGoal,
+      calorieGoalMin: normalizedCalorieGoalMin,
+      calorieGoal: normalizedCalorieGoal,
       stepGoal: Number(settings.stepGoal) > 0 ? Number(settings.stepGoal) : DEFAULT_SETTINGS.stepGoal,
       waterGoalMl:
         Number(settings.waterGoalMl) > 0 ? Number(settings.waterGoalMl) : DEFAULT_SETTINGS.waterGoalMl,

@@ -11,6 +11,7 @@ import type {
 import { DEFAULT_PERSONALIZATION } from './personalMessages';
 
 export const DEFAULT_SETTINGS: TrackerSettings = {
+  calorieGoalMin: 1200,
   calorieGoal: 1350,
   stepGoal: 8000,
   waterGoalMl: 1800,

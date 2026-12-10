@@ -51,9 +51,13 @@ export function buildTelegramDaySummary(data: TrackerData, dateStr: string): str
   }
 
   // Calories, Macros & Meals
+  const calMin =
+    data.settings.calorieGoalMin && data.settings.calorieGoalMin < data.settings.calorieGoal
+      ? data.settings.calorieGoalMin
+      : Math.max(1000, data.settings.calorieGoal - 150);
   const calLine = log?.tastyDay
     ? `🍽 Еда: ${calories} ккал (Вкусный день)`
-    : `🍽 Еда: ${calories} / ${data.settings.calorieGoal} ккал`;
+    : `🍽 Еда: ${calories} / ${calMin}–${data.settings.calorieGoal} ккал`;
   const macrosStr =
     protein > 0 || fat > 0 || carbs > 0 ? ` · Б ${protein} / Ж ${fat} / У ${carbs}` : '';
   lines.push(
@@ -88,6 +92,8 @@ export function buildTelegramDaySummary(data: TrackerData, dateStr: string): str
   if (log?.sleepHours !== undefined) wellness.push(`сон ${log.sleepHours} ч`);
   if (log?.energy !== undefined) wellness.push(`энергия ${log.energy}/5`);
   if (log?.mood) wellness.push(`настроение: ${MOOD_LABELS[log.mood] ?? log.mood}`);
+  if (log?.craving === 'sweet') wellness.push('тянет на сладкое');
+  if (log?.craving === 'hungry') wellness.push('сильный голод');
   if (cycleStatus.label) wellness.push(cycleStatus.label);
   if (wellness.length > 0) {
     lines.push(`🌙 Самочувствие: ${wellness.join(' · ')}`);
