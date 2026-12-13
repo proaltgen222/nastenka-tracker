@@ -173,7 +173,7 @@ export function DashboardTab({
 
       {/* Prominent link to «рядом» ephemeral chat */}
       <a
-        href="https://whisper-2k21.netlify.app"
+        href="https://whisper-zzzl.netlify.app"
         target="_blank"
         rel="noopener noreferrer"
         className="app-card flex w-full items-center justify-between gap-3 rounded-3xl px-4 py-3.5 text-left transition active:scale-[0.98]"
@@ -742,7 +742,7 @@ export function DashboardTab({
                     сначала поешь белка или обычной еды и попей тёплого чая — не терпи до срыва 🩷
                   </span>
                   <a
-                    href="https://whisper-2k21.netlify.app"
+                    href="https://whisper-zzzl.netlify.app"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="font-semibold underline underline-offset-2"
